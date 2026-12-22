@@ -23,7 +23,11 @@ if(HRL_ENABLE_VULKAN)
     add_executable(hrl_test_vulkan_2d vulkan_2d.cpp)
     target_link_libraries(hrl_test_vulkan_2d PRIVATE hrldll)
     target_include_directories(hrl_test_vulkan_2d PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
-    target_compile_definitions(hrl_test_vulkan_2d PRIVATE HRL_TEST_FONT="${CMAKE_SOURCE_DIR}/examples/assets/JetBrainsMono.ttf")
+    # The fonts of the examples are not versioned: fall back to a font of the system.
+    find_file(HRL_TEST_FONT_FILE NAMES JetBrainsMono.ttf DejaVuSans.ttf arial.ttf
+        PATHS ${CMAKE_SOURCE_DIR}/examples/assets /usr/share/fonts/truetype/dejavu /usr/share/fonts/TTF
+              "$ENV{WINDIR}/Fonts" NO_DEFAULT_PATH)
+    target_compile_definitions(hrl_test_vulkan_2d PRIVATE HRL_TEST_FONT="${HRL_TEST_FONT_FILE}")
     add_test(NAME vulkan_2d COMMAND hrl_test_vulkan_2d WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     set_tests_properties(vulkan_2d PROPERTIES ENVIRONMENT "HRL_VULKAN_VALIDATION=1")
 
