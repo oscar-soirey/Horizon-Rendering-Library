@@ -8,6 +8,7 @@
 layout(set = 1, binding = 0) uniform sampler2D uTextures[];
 #include "material_alpha.glsl"
 #include "lighting.glsl"
+#include "gbuffer.glsl"
 #ifdef HRL_LANDSCAPE
 #include "landscape.glsl"
 #endif
@@ -23,6 +24,8 @@ layout(location = 3) in vec3 vTangent;   // landscape: xy = height texture coord
 layout(location = 4) in vec3 vBitangent;
 layout(location = 5) flat in uvec2 vIds; // material, object id
 #if !defined(HRL_FOLIAGE) && !defined(HRL_LANDSCAPE)
+layout(location = 6) in vec3 vMotionNow;
+layout(location = 7) in vec3 vMotionPrev;
 layout(location = 8) flat in uint vTint;  // mesh particles (mesh.vert)
 #endif
 #ifdef HRL_FOLIAGE
@@ -176,4 +179,11 @@ void main()
 
 	outColor = vec4(ShadeSurface(s), alpha);
 	outObjectId = vIds.y;
+#ifdef HRL_GBUFFER
+	WriteGBuffer(s, outNormal, outDiffuse, outSpecular);
+	outMotion = vec2(0.0);
+#if !defined(HRL_FOLIAGE) && !defined(HRL_LANDSCAPE)
+	outMotion = (vMotionPrev.xy / max(vMotionPrev.z, 1e-4) - vMotionNow.xy / max(vMotionNow.z, 1e-4)) * vec2(0.5, -0.5);
+#endif
+#endif
 }

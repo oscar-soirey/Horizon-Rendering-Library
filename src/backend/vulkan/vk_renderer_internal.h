@@ -37,6 +37,11 @@ constexpr uint32_t kBrdfLutSize = 256;
 constexpr uint32_t kNoObject = 0xFFFFFFFFu;
 constexpr VkFormat kBloomFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
 constexpr uint32_t kMaxBloomLevels = 6;
+// Thin G-buffer of the opaque surfaces (gbuffer.glsl), attachments 2..5 of the
+// forward passes: normal and roughness, diffuse colour and AO, F0, object motion.
+constexpr uint32_t kGBufferCount = 4;
+constexpr VkFormat kGBufferFormats[kGBufferCount] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
+	VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R16G16_SFLOAT};
 
 // ---- GPU structures (see src/shaders/vulkan/common.glsl) -------------------
 struct ViewData
@@ -54,8 +59,11 @@ struct ViewData
 	glm::vec4 giOrigin, giSpacing, giResolution; // probe volume (vk_gi.cpp), giResolution.w : 1 when active
 	glm::vec4 voxelLightRegion, voxelLight;       // light field of the emissive voxels (vk_voxel.cpp)
 	glm::vec4 mediaParams;                       // participating media (media.glsl, vk_render_pipeline.cpp)
+	glm::mat4 prevViewProj;                      // previous frame, without jitter
+	glm::vec4 frameInfo;                         // x : frame number when the image is accumulated over time
 };
-struct InstanceData { glm::mat4 model, normalMatrix; glm::uvec4 ids; };
+struct InstanceData { glm::mat4 model, normalMatrix; glm::uvec4 ids; glm::mat4 prevModel; };
+constexpr uint32_t kInstanceMoved = 4; // INSTANCE_MOVED of common.glsl
 struct MaterialData { glm::vec4 baseColor, emissive, params; glm::uvec4 tex0, tex1, flags; };
 struct LightData { glm::vec4 position, direction, color, spot; };
 struct SkyPush { glm::mat4 rotation; glm::vec4 top, horizon, bottom; uint32_t texture; float lod; };
@@ -215,6 +223,7 @@ struct SceneData
 	uint64_t serial = 0;                     // incremented by every rebuild
 	// Instances changed since the last upload (all of them after a rebuild).
 	std::vector<uint32_t> dirtyInstances;
+	std::vector<uint32_t> movedInstances;    // moved in the last update: their motion stops at the next one
 	bool uploadAll = true;
 
 	// Work done by the last update (diagnostics, tests).
@@ -518,6 +527,10 @@ struct State
 	VkDescriptorSetLayout taaSetLayout = VK_NULL_HANDLE;
 	VkPipelineLayout taaLayout = VK_NULL_HANDLE;
 	VkPipeline taaPipeline = VK_NULL_HANDLE;
+	// Indirect light of the opaque surfaces, from the G-buffer (indirect.frag).
+	VkDescriptorSetLayout indirectSetLayout = VK_NULL_HANDLE;
+	VkPipelineLayout indirectLayout = VK_NULL_HANDLE;
+	VkPipeline indirectPipeline = VK_NULL_HANDLE;
 	// Custom shaders and custom post-processes.
 	std::unordered_map<HRL_id, CustomShader> customShaders;
 	VkDescriptorSetLayout postSetLayout = VK_NULL_HANDLE; // scene, bright scene, depth, parameters, normals

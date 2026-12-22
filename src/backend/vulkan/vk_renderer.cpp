@@ -849,6 +849,21 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 	const FrameGraph::Handle ldr = graph.Import(gpu.ldr);
 	const FrameGraph::Handle shadows = graph.Import(R.shadowMaps);
 	const FrameGraph::Handle pointShadows = graph.Import(R.pointShadowMaps);
+	FrameGraph::Handle gbuffer[kGBufferCount];
+	static const char* gbufferNames[kGBufferCount] = {"gbuffer normal", "gbuffer diffuse", "gbuffer specular", "gbuffer motion"};
+	for (uint32_t i = 0; i < kGBufferCount; ++i)
+	{
+		ImageDesc desc = hdrDesc;
+		desc.format = kGBufferFormats[i];
+		desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		gbuffer[i] = graph.CreateTransient(desc, gbufferNames[i]);
+		if (!graph.GetImage(gbuffer[i]).handle) return;
+	}
+	const FrameGraph::Handle gbufferNormal = gbuffer[0], gbufferDiffuse = gbuffer[1], gbufferSpecular = gbuffer[2], gbufferMotion = gbuffer[3];
+	auto attachGBuffer = [&](FrameGraph::Pass& pass, VkAttachmentLoadOp load)
+	{
+		for (FrameGraph::Handle g : gbuffer) pass.Color(g, load);
+	};
 
 	if (!R.brdfLutReady)
 		graph.AddPass("brdf lut", [](VkCommandBuffer c) { RecordBrdfLut(c); });
@@ -1000,17 +1015,19 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		ViewData view{};
 		view.view = cam.view;
 		view.viewProj = cam.proj * cam.view;
+		const glm::mat4 unjittered = view.viewProj;
+		auto previous = gpu.previousViewProj.find(viewports[vi].id);
+		const bool history = previous != gpu.previousViewProj.end();
+		view.prevViewProj = history ? previous->second : unjittered;
+		view.frameInfo = glm::vec4(taa ? (float)(dev.FrameNumber() % 1024u) : 0.f, 0.f, 0.f, 0.f);
 		if (taa)
 		{
 			// Sub-pixel offset of the whole image (in NDC), different every frame.
 			const glm::mat4 offset = glm::translate(glm::mat4(1.f), glm::vec3(jitter.x * 2.f / vw, jitter.y * 2.f / vh, 0.f));
-			const glm::mat4 unjittered = view.viewProj;
 			view.viewProj = offset * view.viewProj;
-			auto previous = gpu.previousViewProj.find(viewports[vi].id);
-			const bool history = previous != gpu.previousViewProj.end();
-			taaViews.push_back({vx, vy, vw, vh, history ? previous->second * glm::inverse(view.viewProj) : glm::mat4(1.f), history});
-			gpu.previousViewProj[viewports[vi].id] = unjittered;
+			taaViews.push_back({vx, vy, vw, vh, view.prevViewProj * glm::inverse(view.viewProj), history});
 		}
+		gpu.previousViewProj[viewports[vi].id] = unjittered;
 		view.invViewProj = glm::inverse(view.viewProj);
 		view.camPos = glm::vec4(cam.position, HRL_InternalRenderTimeSeconds());
 		view.viewportSize = glm::vec4(vw, vh, 1.f / vw, 1.f / vh);
@@ -1336,8 +1353,8 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		VFXFrame vfx = PrepareVFX(scene, data, frame, cam);
 		if (!vfx.meshes.empty())
 			vfx.meshViewSet = makeViewSet({vfx.meshInstances.buffer, vfx.meshInstances.offset, vfx.meshInstances.size});
-		// Render passes after the opaque surfaces: the translucent ones get a pass of their own, after them.
-		const bool splitTranslucent = HasRenderPasses(viewport, HRL_STAGE_AFTER_OPAQUE);
+		// The translucent surfaces get a pass of their own, once the opaque ones are fully lit.
+		const bool anyTranslucent = translucent.total || !custom.translucent.empty() || !vfx.billboards.empty() || !vfx.meshes.empty();
 		auto drawTranslucent = [=](VkCommandBuffer c)
 		{
 			// Translucent surfaces blend over the opaque scene and the sky.
@@ -1358,7 +1375,6 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 				vkCmdPushConstants(c, R.sceneLayout, VF, 0, sizeof(sky), &sky);
 				vkCmdDraw(c, 3, 1, 0, 0);
 			}
-			if (!splitTranslucent) drawTranslucent(c);
 		};
 
 		const std::vector<LandscapeView> visibleLandscapes = selectLandscapes(request.frustum);
@@ -1387,14 +1403,19 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 			SetViewport(c, vx, vy, vw, vh, true);
 			if (clearRectangle)
 			{
-				VkClearAttachment clears[2]{};
+				VkClearAttachment clears[2 + kGBufferCount]{};
 				clears[0].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 				clears[0].clearValue.depthStencil = {0.f, 0};
 				clears[1].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				clears[1].colorAttachment = 1;
 				clears[1].clearValue.color = noObject;
 				const VkClearRect rect{{{(int32_t)vx, (int32_t)vy}, {(uint32_t)vw, (uint32_t)vh}}, 0, 1};
-				vkCmdClearAttachments(c, 2, clears, 1, &rect);
+				for (uint32_t i = 0; i < kGBufferCount; ++i)
+				{
+					clears[2 + i].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+					clears[2 + i].colorAttachment = 2 + i;
+				}
+				vkCmdClearAttachments(c, 2 + kGBufferCount, clears, 1, &rect);
 			}
 			// Voxel worlds and landscapes first: the largest occluders, drawn every frame.
 			DrawVoxels(c, voxels, viewSet);
@@ -1415,6 +1436,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		  .Color(hdr, load)
 		  .Color(ids, load, noObject)
 		  .Depth(depth, load, 0.f); // reversed-Z: 0 is the far plane
+		attachGBuffer(forwardPass, load);
 		if (voxelLight.active) forwardPass.Use(voxelLight.image, Access::Sampled);
 		cleared = true;
 
@@ -1449,13 +1471,38 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 			  .Color(hdr, VK_ATTACHMENT_LOAD_OP_LOAD)
 			  .Color(ids, VK_ATTACHMENT_LOAD_OP_LOAD)
 			  .Depth(depth, VK_ATTACHMENT_LOAD_OP_LOAD);
+			attachGBuffer(phase2Pass, VK_ATTACHMENT_LOAD_OP_LOAD);
 			if (voxelLight.active) phase2Pass.Use(voxelLight.image, Access::Sampled);
 		}
 
-		// ---- Render passes after the opaque surfaces, then the translucent ones ----
-		if (splitTranslucent)
+		// ---- Indirect light of the opaque surfaces, from the G-buffer ----
 		{
+			const VkImageView views[4] = {gpu.depth.view, graph.GetImage(gbufferNormal).view, graph.GetImage(gbufferDiffuse).view,
+				graph.GetImage(gbufferSpecular).view};
+			const VkSampler samplers[4] = {R.pointClamp, R.pointClamp, R.pointClamp, R.pointClamp};
+			if (const VkDescriptorSet set = MakeSamplerSet(R.indirectSetLayout, views, 4, samplers))
+			{
+				auto& pass = graph.AddPass("indirect light", [=](VkCommandBuffer c)
+				{
+					SetViewport(c, vx, vy, vw, vh, false);
+					vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.indirectPipeline);
+					const VkDescriptorSet sets[3] = {viewSet, R.bindlessSet, set};
+					vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.indirectLayout, 0, 3, sets, 0, nullptr);
+					vkCmdDraw(c, 3, 1, 0, 0);
+				});
+				pass.Use(depth, Access::Sampled).Use(gbufferNormal, Access::Sampled).Use(gbufferDiffuse, Access::Sampled)
+				  .Use(gbufferSpecular, Access::Sampled).Use(shadows, Access::Sampled).Use(pointShadows, Access::Sampled)
+				  .Color(hdr, VK_ATTACHMENT_LOAD_OP_LOAD);
+				useMedia(pass);
+				if (voxelLight.active) pass.Use(voxelLight.image, Access::Sampled);
+			}
+		}
+
+		// ---- Render passes after the opaque surfaces, then the translucent ones ----
+		if (HasRenderPasses(viewport, HRL_STAGE_AFTER_OPAQUE))
 			AddRenderPasses(graph, frame, passView, HRL_STAGE_AFTER_OPAQUE, hdr, depth, shadows, pointShadows);
+		if (anyTranslucent)
+		{
 			auto& translucentPass = graph.AddPass("translucent", [=](VkCommandBuffer c)
 			{
 				SetViewport(c, vx, vy, vw, vh, true);
@@ -1567,7 +1614,6 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 	FrameGraph::Handle resolved = hdr;
 	if (!taa)
 	{
-		gpu.previousViewProj.clear();
 		gpu.historyValid = false;
 	}
 	else if (cleared && !taaViews.empty() && EnsureHistory(gpu))
@@ -1579,9 +1625,9 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		// The previous history is undefined before its first frame.
 		if (reset)
 			graph.AddPass("taa history clear", nullptr).Color(previous, VK_ATTACHMENT_LOAD_OP_CLEAR);
-		const VkImageView views[3] = {graph.GetImage(hdr).view, gpu.history[gpu.historyIndex].view, gpu.depth.view};
-		const VkSampler samplers[3] = {R.pointClamp, R.linearClamp, R.pointClamp};
-		if (const VkDescriptorSet set = MakeSamplerSet(R.taaSetLayout, views, 3, samplers))
+		const VkImageView views[4] = {graph.GetImage(hdr).view, gpu.history[gpu.historyIndex].view, gpu.depth.view, graph.GetImage(gbufferMotion).view};
+		const VkSampler samplers[4] = {R.pointClamp, R.linearClamp, R.pointClamp, R.pointClamp};
+		if (const VkDescriptorSet set = MakeSamplerSet(R.taaSetLayout, views, 4, samplers))
 		{
 			const glm::vec2 rcp(1.f / fullWidth, 1.f / fullHeight);
 			graph.AddPass("taa resolve", [=](VkCommandBuffer c)
@@ -1596,7 +1642,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 					vkCmdPushConstants(c, R.taaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
 					vkCmdDraw(c, 3, 1, 0, 0);
 				}
-			}).Use(hdr, Access::Sampled).Use(previous, Access::Sampled).Use(depth, Access::Sampled)
+			}).Use(hdr, Access::Sampled).Use(previous, Access::Sampled).Use(depth, Access::Sampled).Use(gbufferMotion, Access::Sampled)
 			  .Color(target, VK_ATTACHMENT_LOAD_OP_CLEAR);
 			resolved = target;
 			gpu.historyIndex = current;

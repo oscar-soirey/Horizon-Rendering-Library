@@ -6,7 +6,7 @@
 layout(local_size_x = 64) in;
 #include "cull_common.glsl"
 
-struct Instance { mat4 model; mat4 normalMatrix; uvec4 ids; };
+struct Instance { mat4 model; mat4 normalMatrix; uvec4 ids; mat4 prevModel; };
 layout(set = 0, binding = 0, std430) readonly buffer Instances { Instance instances[]; };
 
 struct DrawRecord

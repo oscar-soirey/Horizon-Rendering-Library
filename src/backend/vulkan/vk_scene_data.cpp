@@ -151,6 +151,7 @@ void RebuildSceneData(SceneData& data, const HRL_SceneFrame& frame)
 	data.materialBuckets.clear();
 	data.materialKeys.clear();
 	data.materialIndexOf.clear();
+	data.movedInstances.clear();
 	auto resolveMaterial = [&](HRL_id id) -> int
 	{
 		if (frame.materials->find(id) == frame.materials->end()) return -1;
@@ -251,11 +252,26 @@ void UpdateSceneData(SceneData& data, const HRL_SceneFrame& frame)
 		RebuildSceneData(data, frame);
 		return;
 	}
+	// Objects that moved in the last frame are at rest until reported again.
+	for (uint32_t index : data.movedInstances)
+	{
+		data.instances[index].ids.z &= ~kInstanceMoved;
+		data.dirtyInstances.push_back(index);
+	}
+	data.movedInstances.clear();
 	// Only the meshes the frontend reports as moved are looked at.
 	for (HRL_id id : scene->moved_meshes)
 	{
 		auto it = data.itemOfMesh.find(id);
 		if (it == data.itemOfMesh.end()) continue;
+		InstanceData& inst = data.instances[it->second];
+		// Reported several times in a frame: the transform of the last frame is kept.
+		if (!(inst.ids.z & kInstanceMoved))
+		{
+			inst.prevModel = inst.model;
+			inst.ids.z |= kInstanceMoved;
+			data.movedInstances.push_back(it->second);
+		}
 		WriteInstance(data, it->second);
 		data.dirtyInstances.push_back(it->second);
 		++data.transformUpdates;

@@ -132,12 +132,18 @@ struct PipelineDesc
 	bool additiveAlpha = false; // with blend: destination + source * alpha (particles)
 	bool multiply = false; // with blend: destination * source (particles)
 	bool writeSecond = true; // false: the second attachment (object ids) is not written
+	// Drawn in the forward passes with the G-buffer attached (kGBufferFormats after
+	// colorFormats). None: other passes. Keep: attached but not written.
+	enum GBufferUse { None, Keep, Write } gbuffer = None;
 	// Render passes: HRL_EPassBlend of each colour attachment (overrides `blend`).
 	std::vector<uint32_t> passBlends;
 };
 
-VkPipeline MakeGraphicsPipeline(const PipelineDesc& d)
+VkPipeline MakeGraphicsPipeline(PipelineDesc d)
 {
+	const size_t ownColors = d.colorFormats.size();
+	if (d.gbuffer != PipelineDesc::None)
+		d.colorFormats.insert(d.colorFormats.end(), std::begin(kGBufferFormats), std::end(kGBufferFormats));
 	VkShaderModule vs = MakeShader(*d.vs);
 	VkShaderModule fs = d.fs ? MakeShader(*d.fs) : VK_NULL_HANDLE;
 	VkPipelineShaderStageCreateInfo stages[2]{};
@@ -217,7 +223,8 @@ VkPipeline MakeGraphicsPipeline(const PipelineDesc& d)
 	ds.depthWriteEnable = d.depthWrite ? VK_TRUE : VK_FALSE;
 	ds.depthCompareOp = d.depthCompare;
 	std::vector<VkPipelineColorBlendAttachmentState> blends(d.colorFormats.size());
-	for (auto& b : blends) b.colorWriteMask = 0xF;
+	for (size_t i = 0; i < blends.size(); ++i)
+		blends[i].colorWriteMask = i < ownColors || d.gbuffer == PipelineDesc::Write ? 0xF : 0;
 	if (d.blend && !blends.empty())
 	{
 		blends[0].blendEnable = VK_TRUE;
@@ -374,6 +381,7 @@ VkPipeline MakeMeshPipeline(const HRL_VkShaderBlob* vs, const HRL_VkShaderBlob* 
 	d.layout = R.sceneLayout;
 	d.input = VertexInput::Mesh;
 	d.colorFormats = {kHdrFormat, kIdFormat};
+	if (!IsTranslucent(b)) d.gbuffer = PipelineDesc::Write;
 	d.depthFormat = kDepthFormat;
 	d.depthTest = true;
 	d.depthWrite = !IsTranslucent(b);
@@ -492,13 +500,15 @@ bool CreatePipelines()
 	if (vkAllocateDescriptorSets(dev.device, &ai, &R.bindlessSet) != VK_SUCCESS) return false;
 
 	const bool rq = dev.caps.rayQuery;
-	const HRL_VkShaderBlob* opaqueFs = rq ? &hrl_vk_mesh_rq_frag : &hrl_vk_mesh_frag;
+	const HRL_VkShaderBlob* opaqueFs = rq ? &hrl_vk_mesh_gb_rq_frag : &hrl_vk_mesh_gb_frag;
 	const HRL_VkShaderBlob* maskedFs = rq ? &hrl_vk_mesh_at_rq_frag : &hrl_vk_mesh_at_frag;
 	for (uint32_t b = 0; b < BucketCount; ++b)
 	{
 		PipelineDesc d;
 		d.vs = &hrl_vk_mesh_vert;
 		d.fs = IsMasked(b) ? maskedFs : opaqueFs;
+		if (IsTranslucent(b)) d.fs = rq ? &hrl_vk_mesh_rq_frag : &hrl_vk_mesh_frag;
+		else d.gbuffer = PipelineDesc::Write;
 		if (b == BucketSprite) d.fs = rq ? &hrl_vk_mesh_sprite_rq_frag : &hrl_vk_mesh_sprite_frag;
 		d.layout = R.sceneLayout;
 		d.input = VertexInput::Mesh;
@@ -553,6 +563,7 @@ bool CreatePipelines()
 			const bool masked = i >= 2, twoSided = (i & 1) != 0;
 			PipelineDesc d;
 			d.vs = &hrl_vk_foliage_vert;
+			d.gbuffer = PipelineDesc::Write;
 			d.fs = masked ? (rq ? &hrl_vk_mesh_fol_at_rq_frag : &hrl_vk_mesh_fol_at_frag) : (rq ? &hrl_vk_mesh_fol_rq_frag : &hrl_vk_mesh_fol_frag);
 			d.layout = R.foliageLayout;
 			d.input = VertexInput::Mesh;
@@ -580,6 +591,7 @@ bool CreatePipelines()
 		// Impostors: quads generated from gl_VertexIndex.
 		PipelineDesc id;
 		id.vs = &hrl_vk_impostor_vert;
+		id.gbuffer = PipelineDesc::Write;
 		id.fs = rq ? &hrl_vk_impostor_rq_frag : &hrl_vk_impostor_frag;
 		id.layout = R.foliageLayout;
 		id.colorFormats = {kHdrFormat, kIdFormat};
@@ -628,6 +640,7 @@ bool CreatePipelines()
 		R.grassCullPipeline = MakeComputePipeline(hrl_vk_grass_cull_comp, R.grassCullLayout);
 		PipelineDesc d;
 		d.vs = &hrl_vk_grass_vert;
+		d.gbuffer = PipelineDesc::Write;
 		d.fs = rq ? &hrl_vk_grass_rq_frag : &hrl_vk_grass_frag;
 		d.layout = R.grassLayout;
 		d.colorFormats = {kHdrFormat, kIdFormat};
@@ -653,6 +666,7 @@ bool CreatePipelines()
 		R.landscapeLayout = MakePipelineLayout({R.viewLayout, R.bindlessLayout, R.landscapeSetLayout}, VF, sizeof(SkyPush));
 		PipelineDesc d;
 		d.vs = &hrl_vk_landscape_vert;
+		d.gbuffer = PipelineDesc::Write;
 		d.fs = rq ? &hrl_vk_mesh_land_rq_frag : &hrl_vk_mesh_land_frag;
 		d.layout = R.landscapeLayout;
 		d.input = VertexInput::Landscape;
@@ -677,6 +691,7 @@ bool CreatePipelines()
 		PipelineDesc d;
 		d.vs = &hrl_vk_fullscreen_vert;
 		d.fs = &hrl_vk_sky_frag;
+		d.gbuffer = PipelineDesc::Keep;
 		d.layout = R.sceneLayout;
 		d.colorFormats = {kHdrFormat, kIdFormat};
 		d.depthFormat = kDepthFormat;
@@ -706,7 +721,8 @@ bool CreatePipelines()
 		R.taaSetLayout = MakeSetLayout({
 			{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
 			{1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-			{2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}});
+			{2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+			{3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}});
 		if (!R.taaSetLayout) return false;
 		R.taaLayout = MakePipelineLayout({R.taaSetLayout}, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4) + 2 * sizeof(glm::vec4));
 		d.fs = &hrl_vk_taa_frag;
@@ -818,6 +834,7 @@ bool CreatePipelines()
 		R.voxelLayout = MakePipelineLayout({R.viewLayout, R.bindlessLayout, R.voxelSetLayout}, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(uint32_t));
 		PipelineDesc d;
 		d.vs = &hrl_vk_voxel_vert;
+		d.gbuffer = PipelineDesc::Keep;
 		d.fs = rq ? &hrl_vk_voxel_rq_frag : &hrl_vk_voxel_frag;
 		d.layout = R.voxelLayout;
 		d.input = VertexInput::Voxel;
@@ -868,6 +885,22 @@ bool CreatePipelines()
 		d.depthCompare = VK_COMPARE_OP_GREATER_OR_EQUAL;
 		R.displacementPipeline = MakeGraphicsPipeline(d);
 		if (!R.displacementPipeline) return false;
+	}
+	{
+		// Indirect light: G-buffer -> added to the HDR image.
+		std::vector<VkDescriptorSetLayoutBinding> b;
+		for (uint32_t i = 0; i < 4; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+		R.indirectSetLayout = MakeSetLayout(b);
+		if (!R.indirectSetLayout) return false;
+		R.indirectLayout = MakePipelineLayout({R.viewLayout, R.bindlessLayout, R.indirectSetLayout}, VF, sizeof(SkyPush));
+		PipelineDesc d;
+		d.vs = &hrl_vk_fullscreen_vert;
+		d.fs = &hrl_vk_indirect_frag;
+		d.layout = R.indirectLayout;
+		d.colorFormats = {kHdrFormat};
+		d.blend = d.additive = true;
+		R.indirectPipeline = MakeGraphicsPipeline(d);
+		if (!R.indirectPipeline) return false;
 	}
 	const VkDescriptorSetLayoutBinding skinBindings[3] = {
 		{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},

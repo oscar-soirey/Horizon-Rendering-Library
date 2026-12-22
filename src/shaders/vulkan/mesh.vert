@@ -20,6 +20,8 @@ layout(location = 2) out vec2 vUV;
 layout(location = 3) out vec3 vTangent;
 layout(location = 4) out vec3 vBitangent;
 layout(location = 5) flat out uvec2 vIds; // material, object id
+layout(location = 6) out vec3 vMotionNow;  // xyw of the clip position in the previous view, object as it is now
+layout(location = 7) out vec3 vMotionPrev; // same, object where it was
 layout(location = 8) flat out uint vTint;  // RGBA8 multiplied with the base colour (mesh particles)
 
 void main()
@@ -48,5 +50,11 @@ void main()
 	vNormal = v.normal;
 	vUV = v.uv;
 #endif
+	vMotionNow = vMotionPrev = vec3(0.0, 0.0, 1.0);
+	if ((inst.ids.z & INSTANCE_MOVED) != 0u)
+	{
+		vMotionNow = (uView.prevViewProj * world).xyw;
+		vMotionPrev = (uView.prevViewProj * (inst.prevModel * vec4(inPosition, 1.0))).xyw;
+	}
 	gl_Position = uView.viewProj * world;
 }

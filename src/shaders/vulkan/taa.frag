@@ -6,6 +6,7 @@
 layout(set = 0, binding = 0) uniform sampler2D uCurrent; // HDR, this frame
 layout(set = 0, binding = 1) uniform sampler2D uHistory; // resolved image of the previous frame
 layout(set = 0, binding = 2) uniform sampler2D uDepth;   // reversed-Z
+layout(set = 0, binding = 3) uniform sampler2D uMotion;  // motion of the objects (UV of the viewport)
 layout(push_constant) uniform Push
 {
 	mat4 reproject;   // this frame's clip space (jittered) -> previous frame's clip space
@@ -52,7 +53,7 @@ void main()
 	vec4 previous = pc.reproject * clip;
 	vec2 prevNdc = previous.xy / previous.w;
 	vec2 prevLocal = vec2(prevNdc.x * 0.5 + 0.5, 0.5 - prevNdc.y * 0.5);
-	vec2 velocity = prevLocal - local;
+	vec2 velocity = prevLocal - local + textureLod(uMotion, depthUV, 0.0).rg;
 	vec2 prevUV = (pc.rect.xy + (vUV + velocity) * pc.rect.zw) * pc.params.xy;
 	bool inside = all(greaterThanEqual(vUV + velocity, vec2(0.0))) && all(lessThanEqual(vUV + velocity, vec2(1.0)));
 	if (!inside || previous.w <= 0.0) { outColor = vec4(current, 1.0); return; }

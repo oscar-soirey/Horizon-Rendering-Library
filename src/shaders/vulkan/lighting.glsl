@@ -201,13 +201,41 @@ struct ShadedSurface
 	float transmission; // light passing through thin surfaces (leaves, grass blades), 0..1
 };
 
-// Direct lights, image based lighting, emission, debug views and fog.
+// Colours of the metallic-roughness model.
+vec3 SurfaceDiffuse(ShadedSurface s) { return s.baseColor * (1.0 - s.metallic); }
+vec3 SurfaceF0(ShadedSurface s) { return mix(vec3(0.04) * clamp(s.specular, 0.0, 1.0), s.baseColor, s.metallic); }
+
+// Light reflected from an environment: diffuse irradiance (/ pi) and radiance
+// around the reflection, with multiple scattering compensation (Fdez-Aguera 2019).
+vec3 IndirectBRDF(vec3 N, vec3 V, vec3 diffuseColor, vec3 F0, float roughness, vec3 irradiance, vec3 specularRadiance)
+{
+	float NdotV = max(dot(N, V), 1e-4);
+	vec2 brdf = texture(uBrdfLut, vec2(NdotV, roughness)).rg;
+	vec3 FssEss = F0 * brdf.x + brdf.y;
+	float Ems = 1.0 - (brdf.x + brdf.y);
+	vec3 Favg = F0 + (1.0 - F0) / 21.0;
+	vec3 FmsEms = Ems * FssEss * Favg / (1.0 - Favg * Ems);
+	vec3 kD = diffuseColor * (1.0 - FssEss - FmsEms);
+	return FssEss * specularRadiance + (FmsEms + kD) * irradiance;
+}
+
+// Share of the fog colour at a distance from the camera.
+float FogAmount(float d)
+{
+	if ((uView.counts.y & VIEW_FLAG_FOG) == 0u) return 0.0;
+	return (uView.counts.y & VIEW_FLAG_FOG_EXP) != 0u
+		? 1.0 - exp(-uView.fogParams.z * d)
+		: clamp((d - uView.fogParams.x) / max(uView.fogParams.y - uView.fogParams.x, 1e-4), 0.0, 1.0);
+}
+
+// Direct lights, emission, debug views and fog. The indirect light is included
+// only without HRL_GBUFFER (see indirect.frag).
 vec3 ShadeSurface(ShadedSurface s)
 {
 	vec3 N = s.normal;
 	vec3 V = normalize(uView.camPos.xyz - s.position);
-	vec3 diffuseColor = s.baseColor * (1.0 - s.metallic);
-	vec3 F0 = mix(vec3(0.04) * clamp(s.specular, 0.0, 1.0), s.baseColor, s.metallic);
+	vec3 diffuseColor = SurfaceDiffuse(s);
+	vec3 F0 = SurfaceF0(s);
 	float roughness = clamp(s.roughness, 0.045, 1.0);
 
 	vec3 color = vec3(0.0);
@@ -220,7 +248,9 @@ vec3 ShadeSurface(ShadedSurface s)
 		int type = int(light.position.w);
 		if (type == LIGHT_SKY)
 		{
+#ifndef HRL_GBUFFER
 			ambient += diffuseColor * light.color.rgb;
+#endif
 			continue;
 		}
 		vec3 L;
@@ -253,42 +283,42 @@ vec3 ShadeSurface(ShadedSurface s)
 		else color += diffuseColor * s.transmission * (-NdotL) * (1.0 / 3.14159265) * radiance;
 	}
 
+#ifndef HRL_GBUFFER
+	// Forward path (translucent surfaces, particles, voxels): no screen space
+	// information, the environment lights the surface directly.
 	if ((uView.counts.y & VIEW_FLAG_IBL) != 0u)
 	{
-		float NdotV = max(dot(N, V), 1e-4);
-		vec3 R = reflect(-V, N);
 		vec3 irradiance = texture(uIrradiance, N).rgb;
-		vec3 prefiltered = textureLod(uPrefiltered, R, roughness * uView.envParams.x).rgb;
-		vec2 brdf = texture(uBrdfLut, vec2(NdotV, roughness)).rg;
-		// Multiple scattering compensation (Fdez-Aguera 2019).
-		vec3 FssEss = F0 * brdf.x + brdf.y;
-		float Ems = 1.0 - (brdf.x + brdf.y);
-		vec3 Favg = F0 + (1.0 - F0) / 21.0;
-		vec3 FmsEms = Ems * FssEss * Favg / (1.0 - Favg * Ems);
-		vec3 kD = diffuseColor * (1.0 - FssEss - FmsEms);
-		ambient += (FssEss * prefiltered + (FmsEms + kD) * irradiance) * uView.envParams.y;
+		vec3 prefiltered = textureLod(uPrefiltered, reflect(-V, N), roughness * uView.envParams.x).rgb;
+		ambient += IndirectBRDF(N, V, diffuseColor, F0, roughness, irradiance, prefiltered) * uView.envParams.y;
 	}
 	if (uView.giResolution.w > 0.5)
 		ambient += diffuseColor * SampleProbeGI(s.position, N) * uView.giOrigin.w;
 	if (uView.voxelLight.y > 0.5)
 		ambient += diffuseColor * SampleVoxelLight(s.position);
+#endif
 	color += ambient * s.ao + s.emissive;
 
 	uint debugView = uView.counts.z;
 	if (debugView == 1u) color = s.baseColor;
 	else if (debugView == 2u) color = N * 0.5 + 0.5;
 
-	if ((uView.counts.y & VIEW_FLAG_FOG) != 0u)
-	{
-		float d = length(uView.camPos.xyz - s.position);
-		float f = (uView.counts.y & VIEW_FLAG_FOG_EXP) != 0u
-			? 1.0 - exp(-uView.fogParams.z * d)
-			: clamp((d - uView.fogParams.x) / max(uView.fogParams.y - uView.fogParams.x, 1e-4), 0.0, 1.0);
-		color = mix(color, uView.fogColor.rgb, f);
-	}
+	color = mix(color, uView.fogColor.rgb, FogAmount(length(uView.camPos.xyz - s.position)));
 	// Participating media of the viewport (froxels written by render passes).
 	if (HRL_MediaActive() && debugView == 0u) color = HRL_ApplyMedia(color, s.position);
 	return color;
 }
+
+#ifdef HRL_GBUFFER
+#include "gbuffer.glsl"
+void WriteGBuffer(ShadedSurface s, out vec4 normal, out vec4 diffuse, out vec4 specular)
+{
+	// The debug views show a flat colour: no indirect light.
+	bool lit = uView.counts.z == 0u;
+	normal = vec4(OctEncode(s.normal), clamp(s.roughness, 0.045, 1.0), 0.0);
+	diffuse = lit ? vec4(SurfaceDiffuse(s), s.ao) : vec4(0.0);
+	specular = lit ? vec4(SurfaceF0(s), 0.0) : vec4(0.0);
+}
+#endif
 
 #endif

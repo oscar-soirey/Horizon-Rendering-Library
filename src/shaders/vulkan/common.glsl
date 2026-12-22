@@ -48,6 +48,8 @@ layout(set = 0, binding = 0, std140) uniform ViewData
 	vec4 voxelLightRegion; // light of the emissive voxels: xy world min, zw 1 / world size
 	vec4 voxelLight;       // x : falloff (world), y : 1 when the light field is active
 	vec4 mediaParams;      // participating media (media.glsl): x max distance, y exponent, z 1 when active, w 1 with a visibility volume
+	mat4 prevViewProj;     // previous frame, without the anti-aliasing jitter
+	vec4 frameInfo;        // x : frame number when the image is accumulated over time (0 otherwise)
 } uView;
 
 struct Instance
@@ -55,11 +57,14 @@ struct Instance
 	mat4 model;
 	mat4 normalMatrix;
 	uvec4 ids;            // x : material index, y : object id, z : INSTANCE_*
+	mat4 prevModel;       // transform of the previous frame (INSTANCE_MOVED)
 };
 // Sprite: the UV region (min u, min v, max u, max v) is in normalMatrix[3].
 #define INSTANCE_SPRITE 1u
 // Tint of the instance in ids.w (RGBA8): mesh particles.
 #define INSTANCE_TINT 2u
+// The transform changed since the previous frame: motion vectors.
+#define INSTANCE_MOVED 4u
 layout(set = 0, binding = 1, std430) readonly buffer Instances { Instance instances[]; };
 
 struct Material

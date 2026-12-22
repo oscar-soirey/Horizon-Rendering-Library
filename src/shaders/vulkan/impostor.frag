@@ -9,6 +9,7 @@ layout(set = 1, binding = 0) uniform sampler2D uTextures[];
 #include "brdf.glsl"
 #include "material_alpha.glsl"
 #include "lighting.glsl"
+#include "gbuffer.glsl"
 #endif
 #include "foliage.glsl"
 #include "impostor.glsl"
@@ -91,5 +92,9 @@ void main()
 	s.transmission = 0.3;
 	outColor = vec4(ShadeSurface(s), 1.0);
 	outObjectId = uFol.ids.x;
+#ifdef HRL_GBUFFER
+	WriteGBuffer(s, outNormal, outDiffuse, outSpecular);
+	outMotion = vec2(0.0);
+#endif
 #endif
 }

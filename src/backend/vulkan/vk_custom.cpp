@@ -574,6 +574,7 @@ VkPipeline CustomForwardPipeline(HRL_id id, uint32_t bucket)
 #ifdef HRL_VK_RUNTIME_SHADERS
 	std::vector<const char*> defines = {"HRL_CUSTOM_SURFACE"};
 	if (IsMasked(bucket)) defines.push_back("HRL_ALPHA_TEST");
+	if (!IsTranslucent(bucket)) defines.push_back("HRL_GBUFFER");
 	if (Dev().caps.rayQuery) defines.push_back("HRL_RAY_QUERY");
 	std::vector<uint32_t> fs;
 	std::string log;

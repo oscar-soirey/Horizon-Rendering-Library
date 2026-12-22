@@ -195,7 +195,8 @@ bool Device::PickPhysicalDevice()
 			f12.shaderSampledImageArrayNonUniformIndexing && f12.descriptorBindingSampledImageUpdateAfterBind &&
 			f12.descriptorBindingUpdateUnusedWhilePending && f12.drawIndirectCount &&
 			f11.shaderDrawParameters && f2.features.multiDrawIndirect && f2.features.drawIndirectFirstInstance &&
-			f2.features.independentBlend;
+			f2.features.independentBlend &&
+			props.limits.maxColorAttachments >= 6 && props.limits.maxFragmentOutputAttachments >= 6; // forward pass + G-buffer
 		if (!required)
 		{
 			rejected += std::string(props.deviceName) + " (missing required features); ";

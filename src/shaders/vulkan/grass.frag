@@ -6,6 +6,7 @@
 layout(set = 1, binding = 0) uniform sampler2D uTextures[];
 #include "material_alpha.glsl"
 #include "lighting.glsl"
+#include "gbuffer.glsl"
 #include "grass.glsl"
 layout(set = 2, binding = 0, std140) uniform GrassData { GRASS_UNIFORM_BLOCK } uGrass;
 
@@ -32,4 +33,8 @@ void main()
 	s.transmission = 0.5;
 	outColor = vec4(ShadeSurface(s), 1.0);
 	outObjectId = uGrass.ids.z; // picking goes to the landscape
+#ifdef HRL_GBUFFER
+	WriteGBuffer(s, outNormal, outDiffuse, outSpecular);
+	outMotion = vec2(0.0);
+#endif
 }
