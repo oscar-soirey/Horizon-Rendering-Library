@@ -1,4 +1,5 @@
-// HRL example "Heaven": a dark, heavy, smoke filled forest rendered with the
+// HRL example "Heaven": a dark, heavy, smoke filled forest (dead trees with scanned
+// bark, scanned stumps, logs, rocks, ferns and grass) rendered with the
 // programmable render pipeline of the Vulkan backend (hrl::heaven::HeavenStyle,
 // built on hrl::CustomShaderRenderer, src/extras).
 //
@@ -20,6 +21,7 @@
 #include <GLFW/glfw3.h>
 #endif
 
+#include "../common/example_app.hpp"
 #include "procedural.hpp"
 
 #include <algorithm>
@@ -60,7 +62,7 @@ struct LightSettings
 {
 	float sunIntensity = 1.7f, sunPitch = -11.f;
 	float fireIntensity = 60.f, fireAttenuation = 0.03f, fireCore = 40.f;
-	float ambient = 0.05f;
+	float ambient = 0.35f;
 };
 
 bool ApplyOverride(const std::string& name, float v, hrl::heaven::Settings& s, LightSettings& l)
@@ -184,60 +186,121 @@ void BuildScene(App& app, const Options& opt)
 	if (!app.heaven) app.plainPostPass = HRL_CreatePostProcess(app.viewport, app.plainPost, 0);
 
 	// Materials: the Heaven forms when the style exists, plain dark ones otherwise.
-	auto form = [&](const char* name, const hrl::heaven::Form& f) -> HRL_id
+	// `scan`: folder and prefix of the textures that give the form its matter.
+	auto form = [&](const char* name, hrl::heaven::Form f, const std::string& scan = "", const char* suffix = ".jpg", float uvScale = 1.f) -> HRL_id
 	{
-		if (app.heaven) return app.heaven->CreateFormMaterial(name, f);
-		const HRL_id m = HRL_CreateMaterial(HRL_MESH_3D_SHADER);
-		HRL_MaterialSetVec3(m, "TintColor", f.color.r, f.color.g, f.color.b);
-		HRL_MaterialSetInt(m, "RoughnessUseValue", 1);
-		HRL_MaterialSetFloat(m, "RoughnessValue", f.roughness);
-		HRL_MaterialSetInt(m, "SpecularUseValue", 1);
-		HRL_MaterialSetFloat(m, "SpecularValue", 0.1f);
-		if (f.twoSided) HRL_MaterialSetBool(m, HRL_MATERIAL_PARAM_TWO_SIDED, HRL_TRUE);
+		HRL_id m;
+		if (!scan.empty()) f.textured = 1.f;
+		if (app.heaven) m = app.heaven->CreateFormMaterial(name, f);
+		else
+		{
+			m = HRL_CreateMaterial(HRL_MESH_3D_SHADER);
+			const hrl::heaven::Color mean = scan.empty() ? hrl::heaven::Color{1.f, 1.f, 1.f} : f.textureMean;
+			HRL_MaterialSetVec3(m, "TintColor", f.color.r / mean.r, f.color.g / mean.g, f.color.b / mean.b);
+			HRL_MaterialSetInt(m, "SpecularUseValue", 1);
+			HRL_MaterialSetFloat(m, "SpecularValue", 0.1f);
+			if (f.twoSided) HRL_MaterialSetBool(m, HRL_MATERIAL_PARAM_TWO_SIDED, HRL_TRUE);
+		}
+		if (scan.empty())
+		{
+			HRL_MaterialSetInt(m, "RoughnessUseValue", 1);
+			HRL_MaterialSetFloat(m, "RoughnessValue", f.roughness);
+			return m;
+		}
+		HRL_MaterialSetTexture(m, HRL_T_ALBEDO, example::LoadTexture(scan + "diff" + suffix));
+		HRL_MaterialSetTexture(m, HRL_T_NORMAL, example::LoadTexture(scan + "nor_gl" + suffix));
+		const HRL_id arm = example::LoadTexture(scan + "arm" + suffix);
+		HRL_MaterialSetTexture(m, HRL_T_AMBIENT_OCCLUSION, arm);
+		HRL_MaterialSetTexture(m, HRL_T_ROUGHNESS, arm);
+		HRL_MaterialSetInt(m, HRL_MATERIAL_PARAM_PACKED_ORM, 1);
+		HRL_MaterialSetInt(m, "MetallicUseValue", 1);
+		HRL_MaterialSetFloat(m, "MetallicValue", 0.f);
+		HRL_MaterialSetFloat(m, HRL_MATERIAL_PARAM_UV_SCALE, uvScale);
+		HRL_MaterialSetFloat(m, HRL_MATERIAL_PARAM_NORMAL_STRENGTH, 1.3f);
 		return m;
 	};
-	hrl::heaven::Form groundForm;
-	groundForm.color = {0.035f, 0.025f, 0.02f};
-	groundForm.rimStrength = 0.08f;
+	using hrl::heaven::Color;
+	using hrl::heaven::Form;
+	Form groundForm;
+	groundForm.color = {0.075f, 0.055f, 0.040f};
+	groundForm.textureMean = {0.134f, 0.094f, 0.035f};
+	groundForm.rimStrength = 0.06f;
 	groundForm.breath = 0.f;
-	hrl::heaven::Form treeForm;
-	treeForm.color = {0.03f, 0.022f, 0.017f};
-	treeForm.rimStrength = 0.35f;
+	Form treeForm;
+	treeForm.color = {0.075f, 0.058f, 0.046f};
+	treeForm.textureMean = {0.242f, 0.190f, 0.148f};
+	treeForm.rimStrength = 0.28f;
 	treeForm.sway = 0.015f;
 	treeForm.swayBase = 2.f;
-	treeForm.breath = 0.012f;
-	hrl::heaven::Form figureForm;
-	figureForm.color = {0.02f, 0.014f, 0.011f};
-	figureForm.roughness = 0.6f;
-	figureForm.rimStrength = 0.32f;
-	figureForm.rimPower = 2.4f;
-	figureForm.breath = 0.01f;
+	treeForm.breath = 0.004f;
+	Form figureForm;
+	figureForm.color = {0.030f, 0.024f, 0.021f};
+	figureForm.textureMean = {0.286f, 0.409f, 0.615f};
+	figureForm.rimStrength = 0.25f;
+	figureForm.rimPower = 3.f;
+	figureForm.breath = 0.006f;
 	figureForm.sway = 0.004f;
 	figureForm.dissolve = 1.f;
 	figureForm.dissolveHeight = 1.3f;
-	hrl::heaven::Form birdForm;
-	birdForm.color = {0.012f, 0.01f, 0.01f};
-	birdForm.rimStrength = 0.45f;
+	Form birdForm;
+	birdForm.color = {0.014f, 0.013f, 0.014f};
+	birdForm.roughness = 0.8f;
+	birdForm.rimStrength = 0.12f;
 	birdForm.breath = 0.f;
 	birdForm.flap = 0.16f;
 	birdForm.twoSided = true;
-	hrl::heaven::Form perchedForm = birdForm;
+	Form perchedForm = birdForm;
 	perchedForm.flap = 0.f;
-	hrl::heaven::Form grassForm;
-	grassForm.color = {0.03f, 0.024f, 0.016f};
-	grassForm.rimStrength = 0.35f;
-	grassForm.sway = 0.25f;
-	grassForm.breath = 0.f;
-	grassForm.twoSided = true;
-	const HRL_id groundMat = form("ground", groundForm);
-	const HRL_id treeMat = form("tree", treeForm);
-	const HRL_id figureMat = form("figure", figureForm);
+	const HRL_id groundMat = form("ground", groundForm, "textures/brown_mud_leaves_01/", ".jpg", 0.4f);
+	const HRL_id treeMat = form("tree", treeForm, "textures/bark_willow_02/", ".jpg", 1.f / 0.9f);
+	const HRL_id figureMat = form("figure", figureForm, "textures/rough_linen/", ".jpg", 2.f);
 	const HRL_id birdMat = form("bird", birdForm);
 	const HRL_id perchedMat = form("perched", perchedForm);
-	const HRL_id grassMat = form("grass", grassForm);
+
+	// Scans: the geometry of the model, its textures in a Heaven form.
+	struct Scan { HRL_GLTFModel* model = nullptr; HRL_id material = 0; };
+	auto loadScan = [&](const std::string& name, const char* resolution, Color color, Color mean, bool leaves = false)
+	{
+		Scan scan;
+		scan.model = example::LoadModel(name);
+		Form f;
+		f.color = color;
+		f.textureMean = mean;
+		f.breath = 0.f; // the edges of the scan would open
+		f.rimStrength = leaves ? 0.12f : 0.15f;
+		f.twoSided = leaves;
+		scan.material = form(name.c_str(), f, "models/" + name + "/textures/" + name + "_", ("_" + std::string(resolution) + ".jpg").c_str());
+		if (leaves)
+		{
+			HRL_MaterialSetTexture(scan.material, HRL_T_ALPHA, example::LoadTexture("models/" + name + "/alpha.jpg"));
+			HRL_MaterialSetFloat(scan.material, HRL_MATERIAL_PARAM_TRANSMISSION, 0.5f);
+		}
+		return scan;
+	};
+	auto place = [&](const Scan& scan, V3 at, float yaw, float scale, float pitch = 0.f, float roll = 0.f, const char* only = "")
+	{
+		if (!scan.model) return;
+		for (HRL_id mesh : example::PlaceModel(app.scene, scan.model, at.x, at.y, at.z, yaw, scale, only, pitch, roll)) HRL_SetMeshMaterial(mesh, scan.material);
+	};
+	// Many small plants in one mesh.
+	auto plant = [](geo::Mesh& out, const Scan& scan, size_t primitive, V3 at, float yaw, float scale)
+	{
+		HRL_GLTFPrimitive p;
+		if (!scan.model || !HRL_GetGLTFPrimitive(scan.model, primitive % HRL_GetGLTFPrimitiveCount(scan.model), &p)) return;
+		const HRL_uint base = (HRL_uint)out.vertices.size();
+		const float c = std::cos(yaw), s = std::sin(yaw);
+		for (size_t i = 0; i < p.vertex_count; ++i)
+		{
+			HRL_Vertex3D v = p.vertices[i];
+			for (float* d : {v.position, v.normal, v.tangent, v.bitangent}) { const float x = d[0], z = d[2]; d[0] = x * c + z * s; d[2] = z * c - x * s; }
+			v.position[0] = v.position[0] * scale + at.x; v.position[1] = v.position[1] * scale + at.y; v.position[2] = v.position[2] * scale + at.z;
+			out.vertices.push_back(v);
+		}
+		for (size_t i = 0; i < p.index_count; ++i) out.indices.push_back(base + p.indices[i]);
+	};
 
 	// ---- Ground ----
-	AddMesh(app.scene, geo::Terrain(220.f, 220, Ground), groundMat, V3(0.f, 0.f, -30.f + 30.f));
+	AddMesh(app.scene, geo::Terrain(220.f, 330, Ground), groundMat, V3(0.f, 0.f, 0.f));
 
 	// ---- The fire: a bright core, the haze does the rest ----
 	const HRL_id core = HRL_CreateMaterial(HRL_MESH_3D_SHADER);
@@ -248,7 +311,7 @@ void BuildScene(App& app, const Options& opt)
 	// ---- Trees: crooked and dead, around the path ----
 	geo::Rng rng(7);
 	int trees = 0;
-	for (int attempt = 0; attempt < 400 && trees < 52; ++attempt)
+	for (int attempt = 0; attempt < 400 && trees < 46; ++attempt)
 	{
 		const float z = rng.Range(-72.f, 14.f);
 		const float x = PathX(z) + rng.Range(-34.f, 34.f);
@@ -256,9 +319,9 @@ void BuildScene(App& app, const Options& opt)
 		if (side < 3.2f || (side < 6.f && rng.Uniform() < 0.6f)) continue;
 		if (std::fabs(x - kGlow.x) < 7.f && std::fabs(z - kGlow.z) < 7.f) continue;
 		std::vector<std::pair<V3, V3>> tips;
-		geo::Mesh tree = geo::Tree(rng, rng.Range(7.f, 15.f), &tips);
+		geo::Mesh tree = geo::Tree(rng, rng.Range(8.f, 17.f), &tips);
 		for (const auto& tip : tips)
-			if (tip.first.y > 3.5f && rng.Uniform() < 0.28f)
+			if (tip.first.y > 3.5f && rng.Uniform() < 0.05f)
 				tree.Append(geo::Vine(tip.first, rng.Range(0.8f, 3.2f), rng));
 		AddMesh(app.scene, tree, treeMat, V3(x, Ground(x, z), z), rng.Range(0.f, 360.f));
 		++trees;
@@ -268,9 +331,26 @@ void BuildScene(App& app, const Options& opt)
 		const V3 base(3.4f, 0.f, -7.f);
 		geo::Mesh trunk;
 		geo::Rng local(99);
-		geo::Branch(trunk, V3(0.f, -0.3f, 0.f), V3(-0.12f, 1.f, 0.05f), 7.f, 0.32f, 0, 2, local);
-		std::vector<V3> limb = {V3(0.f, 3.4f, 0.f), V3(-1.2f, 3.55f, 0.1f), V3(-2.6f, 3.45f, 0.15f), V3(-3.8f, 3.2f, 0.1f)};
-		trunk.Append(geo::Tube(limb, {0.16f, 0.12f, 0.09f, 0.06f}, 10));
+		geo::Branch(trunk, V3(0.f, -0.3f, 0.f), V3(-0.12f, 1.f, 0.05f), 10.f, 0.34f, 0, 3, local);
+		// The limb leaves the trunk where its axis is 3.3 m high.
+		V3 fork(0.f, 3.3f, 0.f);
+		for (size_t ring = 0; ring < 27; ++ring)
+		{
+			V3 c;
+			for (size_t k = 0; k < 28; ++k) { const float* p = trunk.vertices[ring * 29 + k].position; c += V3(p[0], p[1], p[2]) * (1.f / 28.f); }
+			if (c.y > 3.3f) break;
+			fork = c;
+		}
+		std::vector<V3> limb;
+		std::vector<float> limbRadii;
+		for (int i = 0; i <= 16; ++i)
+		{
+			const float t = (float)i / 16.f;
+			limb.push_back(V3(fork.x - (3.9f + fork.x) * t, fork.y + 0.35f * std::sin(t * 2.6f) + 0.22f * (geo::Noise3(t * 5.f, 4.f, 0.f) - 0.5f), fork.z + (0.15f - fork.z) * t + 0.3f * t * (geo::Noise3(9.f, t * 4.f, 0.f) - 0.5f)));
+			limbRadii.push_back(0.13f * std::pow(1.f - t, 0.7f) + 0.004f);
+		}
+		geo::Limb(trunk, limb, limbRadii, 14, 5.f, 0.45f, 0.f);
+		for (int i = 4; i < 16; i += 2) geo::Branch(trunk, limb[(size_t)i], V3(-0.7f, i % 4 ? 0.5f : -0.25f, i % 4 ? -0.4f : 0.5f), 1.3f - 0.05f * (float)i, limbRadii[(size_t)i] * 0.5f, 2, 3, local);
 		AddMesh(app.scene, trunk, treeMat, V3(base.x, Ground(base.x, base.z), base.z));
 		hrl::heaven::Form charm = treeForm;
 		charm.sway = 0.f;
@@ -279,24 +359,52 @@ void BuildScene(App& app, const Options& opt)
 		AddMesh(app.scene, geo::DreamCatcher(0.22f), form("charm", charm), V3(base.x - 2.6f, Ground(base.x, base.z) + 3.42f, base.z + 0.15f));
 	}
 
-	// ---- A fallen log with crows on it ----
+	// ---- A fallen trunk (scan) with crows on it ----
+	const Scan fallen = loadScan("dead_tree_trunk", "2k", {0.085f, 0.064f, 0.046f}, {0.042f, 0.029f, 0.012f});
 	{
-		const V3 at(5.5f, Ground(5.5f, -15.f), -15.f);
-		std::vector<V3> pts = {V3(-4.f, 0.35f, 1.2f), V3(-1.5f, 0.55f, 0.4f), V3(1.f, 0.6f, -0.3f), V3(3.6f, 0.45f, -1.f)};
-		geo::Mesh log = geo::Tube(pts, {0.42f, 0.38f, 0.34f, 0.26f}, 16);
-		geo::Rng local(3);
-		geo::Branch(log, V3(2.6f, 0.6f, -0.7f), V3(0.4f, 1.f, -0.2f), 3.2f, 0.12f, 1, 3, local);
-		AddMesh(app.scene, log, treeMat, at);
-		const geo::Mesh crow = geo::Bird(0.7f);
-		const float spots[5] = {-3.f, -1.9f, -0.4f, 0.8f, 2.1f};
-		for (int i = 0; i < 5; ++i)
-		{
-			const float t = (spots[i] + 4.f) / 7.6f;
-			const V3 p = geo::Lerp(pts.front(), pts.back(), t) + V3(0.f, 0.48f, 0.f);
-			const HRL_id b = AddMesh(app.scene, crow, perchedMat, at + p, rng.Range(-60.f, 60.f) + 180.f);
-			HRL_SetMeshScale(b, 1.15f, 1.15f, 1.15f);
-		}
+		const V3 at(4.4f, Ground(4.4f, -9.5f), -9.5f);
+		const float scale = 2.1f, yaw = 17.f;
+		place(fallen, at + V3(0.f, -0.05f, 0.f), yaw, scale);
+		const geo::Mesh crow = geo::Bird(0.9f, true);
+		const float spots[4] = {-0.95f, -0.62f, 0.25f, 0.9f};
+		HRL_GLTFPrimitive p;
+		if (fallen.model && HRL_GetGLTFPrimitive(fallen.model, 0, &p))
+			for (float along : spots)
+			{
+				// Top of the bark there.
+				float top = 0.f, across = 0.f;
+				for (size_t i = 0; i < p.vertex_count; ++i)
+					if (std::fabs(p.vertices[i].position[0] - along) < 0.03f && p.vertices[i].position[1] > top) { top = p.vertices[i].position[1]; across = p.vertices[i].position[2]; }
+				const float a = yaw * geo::kPi / 180.f, x = along * scale, z = across * scale;
+				const HRL_id b = AddMesh(app.scene, crow, perchedMat, at + V3(x * std::cos(a) + z * std::sin(a), top * scale + 0.11f, z * std::cos(a) - x * std::sin(a)), rng.Range(-70.f, 70.f) + 180.f);
+				HRL_SetMeshScale(b, 1.15f, 1.15f, 1.15f);
+			}
+		place(fallen, V3(-13.f, Ground(-13.f, -19.f), -19.f), 65.f, 3.0f, 0.f, 4.f);
+		place(fallen, V3(11.f, Ground(11.f, -28.f), -28.f), -35.f, 3.2f, 0.f, -5.f);
 	}
+
+	// ---- Stumps, broken trunks, uprooted ground, rocks, dead wood ----
+	{
+		const Scan stump = loadScan("tree_stump_01", "2k", {0.075f, 0.058f, 0.042f}, {0.120f, 0.081f, 0.041f});
+		const Scan snag = loadScan("dead_quiver_trunk", "1k", {0.080f, 0.066f, 0.055f}, {0.345f, 0.314f, 0.287f});
+		const Scan roots = loadScan("root_cluster_01", "1k", {0.070f, 0.050f, 0.036f}, {0.129f, 0.060f, 0.028f});
+		const Scan wood = loadScan("dry_branches_medium_01", "1k", {0.080f, 0.064f, 0.050f}, {0.082f, 0.066f, 0.051f});
+		const float stumps[][4] = {{-2.7f, -2.6f, 20.f, 1.2f}, {3.0f, -17.f, 130.f, 1.5f}, {-6.f, -13.f, 250.f, 1.6f}, {7.5f, -21.f, 60.f, 1.4f}};
+		for (const auto& q : stumps) place(stump, V3(q[0], Ground(q[0], q[1]) - 0.06f, q[1]), q[2], q[3]);
+		const float snags[][4] = {{-4.6f, -8.f, 7.f, 1.7f}, {6.2f, -14.f, -9.f, 2.4f}, {-8.5f, -18.f, 12.f, 2.6f}, {4.2f, -25.f, -5.f, 2.1f}};
+		for (const auto& q : snags) place(snag, V3(q[0], Ground(q[0], q[1]) - 0.25f, q[1]), q[0] * 90.f, q[3], q[2], q[2] * 0.6f);
+		place(roots, V3(-6.4f, Ground(-6.4f, -5.5f) - 0.15f, -5.5f), 35.f, 1.1f);
+		place(roots, V3(8.8f, Ground(8.8f, -11.f) - 0.2f, -11.f), -50.f, 1.4f);
+		HRL_GLTFPrimitive p;
+		for (int i = 0; i < 46 && wood.model; ++i)
+		{
+			const float z = rng.Range(-26.f, 5.f), x = PathX(z) + rng.Range(-9.f, 9.f);
+			if (HRL_GetGLTFPrimitive(wood.model, (size_t)i % HRL_GetGLTFPrimitiveCount(wood.model), &p))
+				place(wood, V3(x, Ground(x, z) + 0.05f, z), rng.Range(0.f, 360.f), rng.Range(0.8f, 1.9f), 0.f, rng.Range(-8.f, 8.f), p.name);
+		}
+		for (const Scan* scan : {&stump, &snag, &roots, &wood}) HRL_FreeGLTF(scan->model);
+	}
+	HRL_FreeGLTF(fallen.model);
 
 	// ---- The watchers ----
 	struct Watcher { float x, z, h, yaw; bool spear; };
@@ -310,7 +418,7 @@ void BuildScene(App& app, const Options& opt)
 		const float ground = Ground(w.x, w.z);
 		hrl::heaven::Form f = figureForm;
 		f.dissolveHeight = ground + 1.1f;
-		const HRL_id mat = app.heaven ? form(("figure" + std::to_string(watcherIndex++)).c_str(), f) : figureMat;
+		const HRL_id mat = app.heaven ? form(("figure" + std::to_string(watcherIndex++)).c_str(), f, "textures/rough_linen/", ".jpg", 2.f) : figureMat;
 		AddMesh(app.scene, geo::Figure(w.h, local, w.spear), mat, V3(w.x, ground - 0.1f, w.z), w.yaw);
 	}
 
@@ -328,25 +436,31 @@ void BuildScene(App& app, const Options& opt)
 		app.birds.push_back(b);
 	}
 
-	// ---- Tall grass in front ----
-	for (int g = 0; g < 8; ++g)
+	// ---- Dry grass and ferns (scans), gathered by patches ----
 	{
-		geo::Mesh tufts;
-		const V3 origin(PathX(-4.f * g) + rng.Range(-6.f, 6.f), 0.f, rng.Range(-30.f, 6.f));
-		for (int t = 0; t < 14; ++t)
+		const Scan grass = loadScan("grass_medium_02", "1k", {0.080f, 0.064f, 0.036f}, {0.030f, 0.029f, 0.013f}, true);
+		const Scan fern = loadScan("fern_02", "1k", {0.075f, 0.060f, 0.030f}, {0.095f, 0.123f, 0.020f}, true);
+		for (int patch = 0; patch < 14; ++patch)
 		{
-			const float x = origin.x + rng.Range(-7.f, 7.f), z = origin.z + rng.Range(-6.f, 6.f);
-			if (std::fabs(x - PathX(z)) < 1.2f) continue;
-			geo::Mesh tuft = geo::GrassTuft(rng, 26, 0.35f, rng.Range(0.5f, 1.3f));
-			for (HRL_Vertex3D& v : tuft.vertices)
+			geo::Mesh blades, fronds;
+			const float cz = 4.f - 2.6f * (float)patch;
+			for (int t = 0; t < 150; ++t)
 			{
-				v.position[0] += x - origin.x;
-				v.position[2] += z - origin.z;
-				v.position[1] += Ground(x, z);
+				const float z = cz + rng.Range(-2.f, 2.f), x = PathX(z) + rng.Range(-9.f, 9.f), side = std::fabs(x - PathX(z));
+				if (side < 0.7f || geo::Noise3(x * 0.5f, 7.f, z * 0.5f) < 0.42f) continue;
+				plant(blades, grass, (size_t)t, V3(x, Ground(x, z) - 0.02f, z), rng.Range(0.f, 6.28f), rng.Range(1.3f, 3.2f));
 			}
-			tufts.Append(tuft);
+			for (int t = 0; t < 9; ++t)
+			{
+				const float z = cz + rng.Range(-2.f, 2.f), x = PathX(z) + rng.Range(-8.f, 8.f);
+				if (std::fabs(x - PathX(z)) < 1.3f) continue;
+				plant(fronds, fern, (size_t)t, V3(x, Ground(x, z) - 0.02f, z), rng.Range(0.f, 6.28f), rng.Range(1.f, 2.1f));
+			}
+			if (!blades.indices.empty()) AddMesh(app.scene, blades, grass.material, V3(0.f, 0.f, 0.f));
+			if (!fronds.indices.empty()) AddMesh(app.scene, fronds, fern.material, V3(0.f, 0.f, 0.f));
 		}
-		AddMesh(app.scene, tufts, grassMat, origin);
+		HRL_FreeGLTF(grass.model);
+		HRL_FreeGLTF(fern.model);
 	}
 
 	if (!app.heaven) return;
@@ -589,6 +703,7 @@ int main(int argc, char** argv)
 		else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 1; }
 	}
 	if (opt.width < 16 || opt.height < 16 || opt.frames < 0) { std::fprintf(stderr, "invalid size / frame count\n"); return 1; }
+	if (!example::AssetsAvailable()) return 1;
 	if (!opt.screenshot.empty()) return RunOffscreen(opt);
 #ifdef HRL_EXAMPLE_HAS_GLFW
 	return RunWindow(opt);
