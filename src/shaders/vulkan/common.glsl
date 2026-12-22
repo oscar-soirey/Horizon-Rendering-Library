@@ -16,6 +16,13 @@
 #define VIEW_FLAG_RT_SHADOWS 2u
 #define VIEW_FLAG_FOG 4u
 #define VIEW_FLAG_FOG_EXP 8u
+#define VIEW_FLAG_SOFT_SHADOWS 16u
+
+// Near and far planes of the spot and point light shadow maps.
+#define SPOT_SHADOW_NEAR 0.1
+#define SPOT_SHADOW_FAR 100.0
+#define POINT_SHADOW_NEAR 0.05
+#define POINT_SHADOW_FAR 100.0
 
 #define MAT_ROUGHNESS_VALUE 1u
 #define MAT_METALLIC_VALUE 2u
@@ -84,6 +91,7 @@ struct Light
 	vec4 direction;       // xyz : direction the light travels, w : attenuation
 	vec4 color;           // rgb : color * intensity, a : shadow slot (-1 none, 0 cascades, 1.. spot, 9 ray traced, 10.. point)
 	vec4 spot;            // cos inner, cos outer, shadow strength, shadow bias
+	vec4 shape;           // x : size of the source: tangent of the angular diameter (directional), radius in world units (others)
 };
 layout(set = 0, binding = 3, std430) readonly buffer Lights { Light lights[]; };
 

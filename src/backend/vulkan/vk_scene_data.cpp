@@ -349,6 +349,9 @@ LightSetup PackLights(const hrl_scene_t* scene, bool rayTracedShadows)
 		d.color = glm::vec4(light->color_ * light->intensity_, slot);
 		d.spot = glm::vec4(std::cos(glm::radians(light->innerCutoff)), std::cos(glm::radians(light->outerCutoff)),
 			light->shadow_strength_, light->shadow_bias_ * 0.25f);
+		// Tangent of the angular diameter, or radius in world units.
+		const float size = light->source_size_ >= 0.f ? light->source_size_ : (type == 1 ? 0.53f : 0.05f);
+		d.shape = glm::vec4(type == 1 ? std::tan(glm::radians(std::min(size, 60.f))) : size, 0.f, 0.f, 0.f);
 		out.lights.push_back(d);
 	}
 	return out;

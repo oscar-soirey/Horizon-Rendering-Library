@@ -453,7 +453,9 @@ bool CreatePipelines()
 		{14, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // global illumination probes
 		{15, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // voxel light field
 		{16, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // participating media (media.glsl)
-		{17, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // visibility of the main light
+		{17, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // visibility of the main light
+		{18, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // raw depths of the shadow maps
+		{19, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
 	if (dev.caps.rayQuery)
 	{
 		view.push_back({8, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
@@ -889,8 +891,10 @@ bool CreatePipelines()
 	{
 		// Indirect light: G-buffer -> added to the HDR image.
 		std::vector<VkDescriptorSetLayoutBinding> b;
-		for (uint32_t i = 0; i < 4; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
-		R.indirectSetLayout = MakeSetLayout(b);
+		for (uint32_t i = 0; i < 5; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+		// The AO passes use the first bindings only.
+		const std::vector<VkDescriptorBindingFlags> partial(b.size(), VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT);
+		R.indirectSetLayout = MakeSetLayout(b, partial.data());
 		if (!R.indirectSetLayout) return false;
 		R.indirectLayout = MakePipelineLayout({R.viewLayout, R.bindlessLayout, R.indirectSetLayout}, VF, sizeof(SkyPush));
 		PipelineDesc d;
@@ -900,7 +904,13 @@ bool CreatePipelines()
 		d.colorFormats = {kHdrFormat};
 		d.blend = d.additive = true;
 		R.indirectPipeline = MakeGraphicsPipeline(d);
-		if (!R.indirectPipeline) return false;
+		d.blend = d.additive = false;
+		d.colorFormats = {kAOFormat};
+		d.fs = &hrl_vk_ao_frag;
+		R.aoPipeline = MakeGraphicsPipeline(d);
+		d.fs = &hrl_vk_ao_filter_frag;
+		R.aoFilterPipeline = MakeGraphicsPipeline(d);
+		if (!R.indirectPipeline || !R.aoPipeline || !R.aoFilterPipeline) return false;
 	}
 	const VkDescriptorSetLayoutBinding skinBindings[3] = {
 		{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},

@@ -1187,6 +1187,14 @@ extern "C" {
 	HRL_API void HRL_SetLightShadowBias(HRL_id _lightid, float _bias);
 
 	/**
+	 * @brief Sets the size of the light source: larger sources cast softer shadows
+	 *        and give wider highlights (Vulkan).
+	 * @param _size Directional light: angular diameter in degrees (default 0.53, the sun).
+	 *              Point and spot lights: radius in world units (default 0.05). 0: hard shadows.
+	 */
+	HRL_API void HRL_SetLightSize(HRL_id _lightid, float _size);
+
+	/**
 	 * @brief Controls how dark a cast shadow is for this light.
 	 * @param _strength Value in [0..1]. 0 keeps the surface fully lit,
 	 *                  1 applies the full shadow term.

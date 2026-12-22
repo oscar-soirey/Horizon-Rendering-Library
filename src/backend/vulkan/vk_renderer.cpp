@@ -398,14 +398,14 @@ PostSettings ScenePostSettings(const HRL_SceneFrame& frame)
 	return post;
 }
 
-// One combined image sampler per binding (4 at most), linear unless `samplers` is given.
+// One combined image sampler per binding (8 at most), linear unless `samplers` is given.
 VkDescriptorSet MakeSamplerSet(VkDescriptorSetLayout layout, const VkImageView* views, uint32_t count,
 	const VkSampler* samplers = nullptr)
 {
 	const VkDescriptorSet set = AllocFrameSet(layout);
 	if (!set) return set;
-	VkDescriptorImageInfo infos[4];
-	VkWriteDescriptorSet writes[4]{};
+	VkDescriptorImageInfo infos[8];
+	VkWriteDescriptorSet writes[8]{};
 	for (uint32_t i = 0; i < count; ++i)
 	{
 		infos[i] = {samplers ? samplers[i] : R.linearClamp, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -582,8 +582,10 @@ bool RendererInit(uint32_t width, uint32_t height)
 	Device& dev = Dev();
 	// Settings that may be chosen before the initialization.
 	const AntiAliasing antiAliasing = R.antiAliasing;
+	const HRL_VulkanRenderSettings settings = R.settings;
 	R = State{};
 	R.antiAliasing = antiAliasing;
+	R.settings = settings;
 	R.width = width;
 	R.height = height;
 	// The LDR scene image has the same transfer function as the swapchain so
@@ -1052,6 +1054,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		uint32_t flags = 0;
 		if (hasEnvironment) flags |= ViewFlagIBL;
 		if (rayTracedShadows) flags |= ViewFlagRTShadows;
+		if (R.settings.soft_shadows) flags |= ViewFlagSoftShadows;
 		if (scene->fog.enabled) flags |= ViewFlagFog | (scene->fog.mode != HRL_FOG_LINEAR ? ViewFlagFogExp : 0u);
 		uint32_t debugView = 0;
 		if (scene->debug_view == HRL_DEBUG_VIEW_UNLIT) debugView = 1;
@@ -1101,7 +1104,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 			{R.linearClamp, hasEnvironment ? env.irradiance.view : R.dummyCube.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
 			{R.linearClamp, hasEnvironment ? env.prefiltered.view : R.dummyCube.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
 			{R.linearClamp, R.brdfLut.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
-		VkWriteDescriptorSet writes[20]{};
+		VkWriteDescriptorSet writes[24]{};
 		for (uint32_t i = 0; i < 8; ++i)
 		{
 			writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1154,6 +1157,19 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		writes[writeCount].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		writes[writeCount].pImageInfo = &pointShadowInfo;
 		++writeCount;
+		const VkDescriptorImageInfo depthInfos[2] = {
+			{R.pointClamp, R.shadowMaps.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+			{R.pointClamp, R.pointShadowMaps.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+		for (uint32_t e = 0; e < 2; ++e)
+		{
+			writes[writeCount] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+			writes[writeCount].dstSet = viewSet;
+			writes[writeCount].dstBinding = 18 + e;
+			writes[writeCount].descriptorCount = 1;
+			writes[writeCount].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			writes[writeCount].pImageInfo = &depthInfos[e];
+			++writeCount;
+		}
 		const VkDescriptorImageInfo voxelLightInfo{R.linearClamp, voxelLight.active ? voxelLight.view : R.black.image.view,
 			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
 		writes[writeCount] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1475,12 +1491,49 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 			if (voxelLight.active) phase2Pass.Use(voxelLight.image, Access::Sampled);
 		}
 
+		// ---- Ambient occlusion, from the depth and the normals ----
+		FrameGraph::Handle ao = 0;
+		if (R.settings.ambient_occlusion && debugView == 0)
+		{
+			ImageDesc desc = hdrDesc;
+			desc.format = kAOFormat;
+			desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			const FrameGraph::Handle raw = graph.CreateTransient(desc, "ao"), filtered = graph.CreateTransient(desc, "ao filtered");
+			const VkSampler samplers[2] = {R.pointClamp, R.pointClamp};
+			const VkImageView rawInputs[2] = {gpu.depth.view, graph.GetImage(gbufferNormal).view};
+			const VkImageView filterInputs[2] = {gpu.depth.view, graph.GetImage(raw).view};
+			const bool valid = graph.GetImage(raw).handle && graph.GetImage(filtered).handle;
+			const VkDescriptorSet rawSet = valid ? MakeSamplerSet(R.indirectSetLayout, rawInputs, 2, samplers) : VK_NULL_HANDLE;
+			const VkDescriptorSet filterSet = rawSet ? MakeSamplerSet(R.indirectSetLayout, filterInputs, 2, samplers) : VK_NULL_HANDLE;
+			if (filterSet)
+			{
+				struct AOPush { glm::mat4 view; glm::vec4 proj, rect, params; } push{cam.view,
+					glm::vec4(cam.proj[0][0], cam.proj[1][1], cam.proj[2][2], cam.proj[3][2]), glm::vec4(vx, vy, vw, vh),
+					glm::vec4(R.settings.ambient_occlusion_radius, R.settings.ambient_occlusion_intensity, cam.perspective ? 0.f : 1.f, view.frameInfo.x)};
+				static_assert(sizeof(AOPush) <= sizeof(SkyPush), "push range of sceneLayout");
+				auto addPass = [&](const char* name, VkPipeline pipeline, VkDescriptorSet set, FrameGraph::Handle input, FrameGraph::Handle target)
+				{
+					graph.AddPass(name, [=](VkCommandBuffer c)
+					{
+						SetViewport(c, vx, vy, vw, vh, false);
+						vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+						vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.indirectLayout, 2, 1, &set, 0, nullptr);
+						vkCmdPushConstants(c, R.indirectLayout, VF, 0, sizeof(push), &push);
+						vkCmdDraw(c, 3, 1, 0, 0);
+					}).Use(depth, Access::Sampled).Use(input, Access::Sampled).Color(target, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+				};
+				addPass("ambient occlusion", R.aoPipeline, rawSet, gbufferNormal, raw);
+				addPass("ambient occlusion filter", R.aoFilterPipeline, filterSet, raw, filtered);
+				ao = filtered;
+			}
+		}
+
 		// ---- Indirect light of the opaque surfaces, from the G-buffer ----
 		{
-			const VkImageView views[4] = {gpu.depth.view, graph.GetImage(gbufferNormal).view, graph.GetImage(gbufferDiffuse).view,
-				graph.GetImage(gbufferSpecular).view};
-			const VkSampler samplers[4] = {R.pointClamp, R.pointClamp, R.pointClamp, R.pointClamp};
-			if (const VkDescriptorSet set = MakeSamplerSet(R.indirectSetLayout, views, 4, samplers))
+			const VkImageView views[5] = {gpu.depth.view, graph.GetImage(gbufferNormal).view, graph.GetImage(gbufferDiffuse).view,
+				graph.GetImage(gbufferSpecular).view, ao ? graph.GetImage(ao).view : R.white.image.view};
+			const VkSampler samplers[5] = {R.pointClamp, R.pointClamp, R.pointClamp, R.pointClamp, R.linearClamp};
+			if (const VkDescriptorSet set = MakeSamplerSet(R.indirectSetLayout, views, 5, samplers))
 			{
 				auto& pass = graph.AddPass("indirect light", [=](VkCommandBuffer c)
 				{
@@ -1493,6 +1546,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 				pass.Use(depth, Access::Sampled).Use(gbufferNormal, Access::Sampled).Use(gbufferDiffuse, Access::Sampled)
 				  .Use(gbufferSpecular, Access::Sampled).Use(shadows, Access::Sampled).Use(pointShadows, Access::Sampled)
 				  .Color(hdr, VK_ATTACHMENT_LOAD_OP_LOAD);
+				if (ao) pass.Use(ao, Access::Sampled);
 				useMedia(pass);
 				if (voxelLight.active) pass.Use(voxelLight.image, Access::Sampled);
 			}
@@ -1872,6 +1926,13 @@ bool RayTracingSupported() { return Dev().IsInitialized() && Dev().caps.rayQuery
 void SetRayTracedShadows(bool enabled) { R.rtShadows = enabled; }
 bool RayTracedShadowsEnabled() { return R.rtShadows && RayTracingSupported(); }
 void SetShadowDistance(float distance) { if (distance > 0.f) R.shadowDistance = distance; }
+const HRL_VulkanRenderSettings& GetRenderSettings() { return R.settings; }
+void SetRenderSettings(const HRL_VulkanRenderSettings& settings)
+{
+	R.settings = settings;
+	R.settings.ambient_occlusion_radius = glm::clamp(settings.ambient_occlusion_radius, 0.01f, 100.f);
+	R.settings.ambient_occlusion_intensity = glm::clamp(settings.ambient_occlusion_intensity, 0.f, 8.f);
+}
 void SetOcclusionCulling(bool enabled) { R.occlusionCulling = enabled; }
 void SetAntiAliasing(uint32_t mode) { R.antiAliasing = (AntiAliasing)std::min(mode, 2u); }
 uint32_t GetAntiAliasing() { return (uint32_t)R.antiAliasing; }

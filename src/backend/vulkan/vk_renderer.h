@@ -61,6 +61,8 @@ bool RayTracingSupported();
 void SetRayTracedShadows(bool enabled);
 bool RayTracedShadowsEnabled();
 void SetShadowDistance(float distance);
+const HRL_VulkanRenderSettings& GetRenderSettings();
+void SetRenderSettings(const HRL_VulkanRenderSettings& settings);
 void SetOcclusionCulling(bool enabled);
 bool GetFoliageStats(HRL_id foliage, HRL_VulkanFoliageStats& stats);
 bool OcclusionCulling();

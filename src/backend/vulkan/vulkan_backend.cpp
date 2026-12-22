@@ -270,6 +270,8 @@ uint64_t HRL_Vulkan_GetSurface(void) { return (uint64_t)hrlvk::GetDevice().surfa
 int HRL_Vulkan_IsRayTracingSupported(void) { return hrlvk::RayTracingSupported() ? HRL_TRUE : HRL_FALSE; }
 void HRL_Vulkan_SetRayTracedShadows(int enabled) { hrlvk::SetRayTracedShadows(enabled != 0); }
 int HRL_Vulkan_GetRayTracedShadows(void) { return hrlvk::RayTracedShadowsEnabled() ? HRL_TRUE : HRL_FALSE; }
+void HRL_Vulkan_GetRenderSettings(HRL_VulkanRenderSettings* settings) { if (settings) *settings = hrlvk::GetRenderSettings(); }
+void HRL_Vulkan_SetRenderSettings(const HRL_VulkanRenderSettings* settings) { if (settings) hrlvk::SetRenderSettings(*settings); }
 void HRL_Vulkan_SetShadowDistance(float distance) { hrlvk::SetShadowDistance(distance); }
 void HRL_Vulkan_SetOcclusionCulling(int enabled) { hrlvk::SetOcclusionCulling(enabled != 0); }
 int HRL_Vulkan_GetFoliageStats(HRL_id foliage, HRL_VulkanFoliageStats* stats)

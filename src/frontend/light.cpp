@@ -163,6 +163,22 @@ void HRL_SetLightCastShadows(HRL_id _lightid, int _enable)
 	UpdateSceneLights(it->second->scene_);
 }
 
+void HRL_SetLightSize(HRL_id _lightid, float _size)
+{
+	auto it = ctx_.lights.find(_lightid);
+	if (it == ctx_.lights.end())
+	{
+		SetErrorCode(HRL_ERROR_INVALID_ID, HRL_SEVERITY_ERROR, "HRL_SetLightSize: invalid ID");
+		return;
+	}
+	if (!std::isfinite(_size) || _size < 0.f)
+	{
+		SetErrorCode(HRL_INVALID_VALUE, HRL_SEVERITY_ERROR, "HRL_SetLightSize: the size must be finite and non-negative");
+		return;
+	}
+	it->second->source_size_ = _size;
+}
+
 void HRL_SetLightShadowBias(HRL_id _lightid, float _bias)
 {
 	auto it = ctx_.lights.find(_lightid);

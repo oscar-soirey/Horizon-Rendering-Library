@@ -98,6 +98,20 @@ HRL_API int HRL_Vulkan_GetRayTracedShadows(void);
  */
 HRL_API void HRL_Vulkan_SetShadowDistance(float distance);
 
+/**
+ * Lighting quality of the Vulkan renderer. Read the current values with
+ * HRL_Vulkan_GetRenderSettings(), change some, then set them back. They apply to
+ * every scene from the next frame.
+ */
+typedef struct HRL_VulkanRenderSettings {
+    int ambient_occlusion;             /**< Contact shadows of the indirect light, from the depth buffer (default 1). */
+    float ambient_occlusion_radius;    /**< World units (default 0.8). */
+    float ambient_occlusion_intensity; /**< 1 : physical, more : darker (default 1). */
+    int soft_shadows;                  /**< Penumbra following the size of the lights, HRL_SetLightSize (default 1). */
+} HRL_VulkanRenderSettings;
+HRL_API void HRL_Vulkan_GetRenderSettings(HRL_VulkanRenderSettings* settings);
+HRL_API void HRL_Vulkan_SetRenderSettings(const HRL_VulkanRenderSettings* settings);
+
 /** Instances of a foliage kind drawn by the first camera (read back from the GPU, 2 frames late). */
 typedef struct HRL_VulkanFoliageStats {
     uint32_t lod_instances[3];   /* mesh LOD 0, 1, 2 (cross-fading instances count in both levels) */

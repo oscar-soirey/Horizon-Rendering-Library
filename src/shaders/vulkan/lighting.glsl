@@ -67,6 +67,79 @@ layout(set = 0, binding = 10, std430) readonly buffer RtIndices { uint rtIndices
 struct RtGeometry { uint firstIndex; int vertexOffset; uint material; uint pad; };
 layout(set = 0, binding = 11, std430) readonly buffer RtGeometries { RtGeometry rtGeometries[]; };
 #endif
+// Raw depths of the shadow maps: distance of the occluders (soft shadows).
+layout(set = 0, binding = 18) uniform sampler2DArray uShadowDepths;
+layout(set = 0, binding = 19) uniform sampler2DArray uPointShadowDepths;
+
+// Per pixel noise, different every frame when the image is accumulated over
+// time (TAA); constant otherwise, so nothing flickers. y is independent of x.
+vec2 ShadowNoise()
+{
+#ifndef HRL_COMPUTE_STAGE
+	if (uView.frameInfo.x > 0.0)
+	{
+		vec2 p = gl_FragCoord.xy + 5.588238 * mod(uView.frameInfo.x, 64.0);
+		float a = fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+		float b = fract(52.9829189 * fract(dot(p.yx + 17.0, vec2(0.06711056, 0.00583715))));
+		return vec2(a, b);
+	}
+#endif
+	return vec2(0.0, 0.5);
+}
+// Points of a disk (golden angle spiral).
+vec2 DiskSample(int i, int count, float rotation, float offset)
+{
+	float r = sqrt((float(i) + offset) / float(count));
+	float a = float(i) * 2.39996323 + rotation * 6.2831853;
+	return r * vec2(cos(a), sin(a));
+}
+
+// Percentage closer soft shadows: the mean depth of the occluders gives the
+// width of the penumbra, which is then filtered.
+//   searchUV    : radius of the search of occluders
+//   penumbra    : (receiver, occluder depth) -> radius, see PenumbraUV
+struct PenumbraScale { float perWorld; float worldPerDepth; float size; float near; float far; }; // near 0 : orthographic
+float LinearShadowDepth(PenumbraScale p, float z)
+{
+	return p.near > 0.0 ? p.near * p.far / max(p.far - z * (p.far - p.near), 1e-6) : z * p.worldPerDepth;
+}
+float PenumbraUV(PenumbraScale p, float receiver, float occluder)
+{
+	float r = LinearShadowDepth(p, receiver), o = LinearShadowDepth(p, occluder);
+	float width = (r - o) * p.size;
+	if (p.near > 0.0) width /= max(o, 1e-3);
+	return width * p.perWorld;
+}
+float SoftShadow(sampler2DArray depths, sampler2DArrayShadow maps, vec2 uv, float layer, float z, float bias, float texel,
+	float searchUV, float slope, PenumbraScale p)
+{
+	vec2 noise = ShadowNoise();
+	const int SEARCH = 10, FILTER = 16;
+	float sum = 0.0, count = 0.0;
+	for (int i = 0; i < SEARCH; ++i)
+	{
+		vec2 o = DiskSample(i, SEARCH, noise.x, noise.y) * searchUV;
+		float d = textureLod(depths, vec3(uv + o, layer), 0.0).r;
+		if (d < z - bias - length(o) * slope) { sum += d; count += 1.0; }
+	}
+	if (count < 0.5) return 1.0;
+	float radius = clamp(PenumbraUV(p, z, sum / count), 1.25 * texel, 32.0 * texel);
+	float lit = 0.0;
+	for (int i = 0; i < FILTER; ++i)
+	{
+		vec2 o = DiskSample(i, FILTER, noise.x, noise.y) * radius;
+		lit += texture(maps, vec4(uv + o, layer, z - bias - length(o) * slope));
+	}
+	return lit / float(FILTER);
+}
+bool SoftShadowsEnabled() { return (uView.counts.y & VIEW_FLAG_SOFT_SHADOWS) != 0u; }
+// Tangent of the angle between a surface and the shadow map, bounded.
+float ShadowSlope(float NdotL)
+{
+	NdotL = clamp(NdotL, 0.15, 1.0);
+	return sqrt(1.0 - NdotL * NdotL) / NdotL;
+}
+
 float SampleShadowLayer(vec4 clip, float layer, float bias)
 {
 	vec3 p = clip.xyz / clip.w;
@@ -83,7 +156,7 @@ float SampleShadowLayer(vec4 clip, float layer, float bias)
 }
 
 // Cube face of a point light: the one of the major axis of the direction from the light.
-float PointShadow(int index, vec3 lightPos, vec3 worldPos, vec3 N, float bias)
+float PointShadow(int index, vec3 lightPos, vec3 worldPos, vec3 N, float bias, float size)
 {
 	vec3 d = worldPos - lightPos;
 	vec3 a = abs(d);
@@ -97,6 +170,12 @@ float PointShadow(int index, vec3 lightPos, vec3 worldPos, vec3 N, float bias)
 	if (p.z <= 0.0 || p.z >= 1.0) return 1.0;
 	float layer = float(index * 6 + face);
 	float texel = uView.shadowInfo.z;
+	if (SoftShadowsEnabled() && size > 0.0)
+	{
+		PenumbraScale scale = PenumbraScale(0.5 / max(clip.w, 1e-3), 1.0, size, POINT_SHADOW_NEAR, POINT_SHADOW_FAR);
+		float search = clamp(size * scale.perWorld * 2.0, 2.0 * texel, 24.0 * texel);
+		return SoftShadow(uPointShadowDepths, uPointShadowMaps, uv, layer, p.z, bias * 0.01, texel, search, 0.0, scale);
+	}
 	float sum = 0.0;
 	for (int y = -1; y <= 1; ++y)
 		for (int x = -1; x <= 1; ++x)
@@ -104,7 +183,25 @@ float PointShadow(int index, vec3 lightPos, vec3 worldPos, vec3 N, float bias)
 	return sum / 9.0;
 }
 
-float CascadeShadow(vec3 worldPos, vec3 N, vec3 L, float bias)
+// One cascade of the main directional light. size : tangent of the angular diameter of the light.
+float CascadeLayer(vec3 worldPos, vec3 N, vec3 L, int cascade, float bias, float size)
+{
+	mat4 m = uView.cascadeViewProj[cascade];
+	vec4 clip = m * vec4(worldPos, 1.0);
+	if (!SoftShadowsEnabled() || size <= 0.0) return SampleShadowLayer(clip, float(cascade), bias);
+	vec3 p = clip.xyz;
+	vec2 uv = p.xy * 0.5 + 0.5;
+	if (p.z <= 0.0 || p.z >= 1.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
+	float texel = uView.shadowInfo.x;
+	float perWorld = 0.5 * length(vec3(m[0][0], m[1][0], m[2][0]));
+	float depthPerWorld = length(vec3(m[0][2], m[1][2], m[2][2]));
+	PenumbraScale scale = PenumbraScale(perWorld, 1.0 / depthPerWorld, size * 0.5, 0.0, 0.0);
+	float search = clamp(size * 15.0 * perWorld, 2.0 * texel, 24.0 * texel);
+	float slope = ShadowSlope(dot(N, L)) / perWorld * depthPerWorld;
+	return SoftShadow(uShadowDepths, uShadowMaps, uv, float(cascade), p.z, bias * 0.25, texel, search, slope, scale);
+}
+
+float CascadeShadow(vec3 worldPos, vec3 N, vec3 L, float bias, float size)
 {
 	float viewDepth = -(uView.view * vec4(worldPos, 1.0)).z;
 	int cascade = HRL_MAX_CASCADES - 1;
@@ -116,14 +213,14 @@ float CascadeShadow(vec3 worldPos, vec3 N, vec3 L, float bias)
 	float slope = 1.0 - clamp(dot(N, L), 0.0, 1.0);
 	float cascadeScale = uView.cascadeSplits[cascade] / uView.cascadeSplits[0];
 	vec3 offsetPos = worldPos + N * (0.02 + 0.06 * slope) * cascadeScale;
-	float shadow = SampleShadowLayer(uView.cascadeViewProj[cascade] * vec4(offsetPos, 1.0), float(cascade), bias);
+	float shadow = CascadeLayer(offsetPos, N, L, cascade, bias, size);
 
 	// Blend into the next cascade near the split to hide the resolution change.
 	float range = uView.shadowInfo.y * uView.cascadeSplits[cascade];
 	float t = (viewDepth - (uView.cascadeSplits[cascade] - range)) / max(range, 1e-4);
 	if (t > 0.0 && cascade < HRL_MAX_CASCADES - 1)
 	{
-		float next = SampleShadowLayer(uView.cascadeViewProj[cascade + 1] * vec4(offsetPos, 1.0), float(cascade + 1), bias);
+		float next = CascadeLayer(offsetPos, N, L, cascade + 1, bias, size);
 		shadow = mix(shadow, next, clamp(t, 0.0, 1.0));
 	}
 	return shadow;
@@ -173,20 +270,43 @@ float LightShadow(Light light, vec3 worldPos, vec3 N, vec3 L, float lightDistanc
 	if ((uView.counts.y & VIEW_FLAG_RT_SHADOWS) != 0u)
 	{
 		vec3 origin = worldPos + N * (0.002 + 0.002 * length(worldPos - uView.camPos.xyz));
+		// A random point of the light, accumulated over time: penumbra.
+		if (SoftShadowsEnabled() && uView.frameInfo.x > 0.0 && light.shape.x > 0.0)
+		{
+			vec2 noise = ShadowNoise();
+			vec2 d = sqrt(noise.y) * vec2(cos(noise.x * 6.2831853), sin(noise.x * 6.2831853)) * light.shape.x;
+			vec3 T = normalize(cross(abs(L.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), L));
+			vec3 B = cross(L, T);
+			bool directional = int(light.position.w) == LIGHT_DIRECTIONAL;
+			vec3 target = directional ? L + 0.5 * (T * d.x + B * d.y) : L * lightDistance + T * d.x + B * d.y;
+			L = normalize(target);
+		}
 		shadow = TraceShadow(origin, L, lightDistance);
 	}
 	else
 #endif
 	if (slot < 0.5)
-		shadow = CascadeShadow(worldPos, N, L, light.spot.w);
+		shadow = CascadeShadow(worldPos, N, L, light.spot.w, light.shape.x);
 	else if (slot < float(HRL_MAX_SPOT_SHADOWS) + 0.5)
 	{
 		int s = int(slot) - 1;
 		vec3 offsetPos = worldPos + N * 0.02;
-		shadow = SampleShadowLayer(uView.spotViewProj[s] * vec4(offsetPos, 1.0), float(HRL_MAX_CASCADES + s), light.spot.w);
+		mat4 m = uView.spotViewProj[s];
+		vec4 clip = m * vec4(offsetPos, 1.0);
+		vec3 p = clip.xyz / clip.w;
+		vec2 uv = p.xy * 0.5 + 0.5;
+		if (SoftShadowsEnabled() && light.shape.x > 0.0 && p.z > 0.0 && p.z < 1.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))))
+		{
+			float texel = uView.shadowInfo.x;
+			PenumbraScale scale = PenumbraScale(0.5 * length(vec3(m[0][0], m[1][0], m[2][0])) / max(clip.w, 1e-3), 1.0,
+				light.shape.x, SPOT_SHADOW_NEAR, SPOT_SHADOW_FAR);
+			float search = clamp(light.shape.x * scale.perWorld * 2.0, 2.0 * texel, 24.0 * texel);
+			shadow = SoftShadow(uShadowDepths, uShadowMaps, uv, float(HRL_MAX_CASCADES + s), p.z, light.spot.w, texel, search, 0.0, scale);
+		}
+		else shadow = SampleShadowLayer(clip, float(HRL_MAX_CASCADES + s), light.spot.w);
 	}
 	else if (slot > 9.5)
-		shadow = PointShadow(int(slot + 0.5) - 10, light.position.xyz, worldPos, N, light.spot.w);
+		shadow = PointShadow(int(slot + 0.5) - 10, light.position.xyz, worldPos, N, light.spot.w, light.shape.x);
 	return mix(1.0, shadow, clamp(light.spot.z, 0.0, 1.0));
 }
 

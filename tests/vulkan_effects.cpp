@@ -55,6 +55,11 @@ int main()
 	HRL_InitContext(200, 150, nullptr);
 	if (g_errors) { std::fprintf(stderr, "Vulkan initialisation failed\n"); return 1; }
 	HRL_Vulkan_SetAntiAliasing(HRL_VULKAN_AA_NONE);
+	// Only the effects shared with OpenGL are measured here.
+	HRL_VulkanRenderSettings settings;
+	HRL_Vulkan_GetRenderSettings(&settings);
+	settings.ambient_occlusion = 0;
+	HRL_Vulkan_SetRenderSettings(&settings);
 
 	const HRL_id scene = HRL_CreateScene(HRL_FALSE);
 	const HRL_id camera = HRL_CreateCamera(scene, HRL_PERSPECTIVE);

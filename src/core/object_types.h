@@ -268,6 +268,9 @@ struct HRL_Light {
   float shadow_bias_ = 0.0015f;
   float shadow_strength_ = 1.0f; // 0 = no shadow darkening, 1 = fully dark shadows
   int shadow_resolution_ = 2048;
+  // Size of the source: angular diameter in degrees (directional), radius in
+  // world units (point, spot). Negative: default of the type.
+  float source_size_ = -1.f;
 };
 
 //POST PROCESS

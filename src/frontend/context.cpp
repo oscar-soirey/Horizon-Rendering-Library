@@ -27,6 +27,8 @@ int HRL_Vulkan_IsRayTracingSupported(void) { return HRL_FALSE; }
 void HRL_Vulkan_SetRayTracedShadows(int) {}
 int HRL_Vulkan_GetRayTracedShadows(void) { return HRL_FALSE; }
 void HRL_Vulkan_SetShadowDistance(float) {}
+void HRL_Vulkan_GetRenderSettings(HRL_VulkanRenderSettings* settings) { if (settings) *settings = {}; }
+void HRL_Vulkan_SetRenderSettings(const HRL_VulkanRenderSettings*) {}
 void HRL_Vulkan_SetOcclusionCulling(int) {}
 int HRL_Vulkan_GetFoliageStats(HRL_id, HRL_VulkanFoliageStats*) { return HRL_FALSE; }
 int HRL_Vulkan_GetOcclusionCulling(void) { return HRL_FALSE; }

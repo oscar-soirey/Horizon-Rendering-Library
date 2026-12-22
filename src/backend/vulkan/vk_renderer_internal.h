@@ -7,6 +7,7 @@
 #include "vk_frame_graph.h"
 #include "hrl_vk_shaders.h"
 #include "../../core/backend_api.h"
+#include "../../hrl_vulkan.h"
 #include "../../core/render_common.h"
 
 #include <glm/glm.hpp>
@@ -39,6 +40,7 @@ constexpr VkFormat kBloomFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
 constexpr uint32_t kMaxBloomLevels = 6;
 // Thin G-buffer of the opaque surfaces (gbuffer.glsl), attachments 2..5 of the
 // forward passes: normal and roughness, diffuse colour and AO, F0, object motion.
+constexpr VkFormat kAOFormat = VK_FORMAT_R8_UNORM;
 constexpr uint32_t kGBufferCount = 4;
 constexpr VkFormat kGBufferFormats[kGBufferCount] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
 	VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R16G16_SFLOAT};
@@ -65,7 +67,7 @@ struct ViewData
 struct InstanceData { glm::mat4 model, normalMatrix; glm::uvec4 ids; glm::mat4 prevModel; };
 constexpr uint32_t kInstanceMoved = 4; // INSTANCE_MOVED of common.glsl
 struct MaterialData { glm::vec4 baseColor, emissive, params; glm::uvec4 tex0, tex1, flags; };
-struct LightData { glm::vec4 position, direction, color, spot; };
+struct LightData { glm::vec4 position, direction, color, spot, shape; };
 struct SkyPush { glm::mat4 rotation; glm::vec4 top, horizon, bottom; uint32_t texture; float lod; };
 
 // GPU culling (see cull.comp / cull_common.glsl).
@@ -93,7 +95,7 @@ struct CullView
 constexpr uint32_t kStateVisibleShift = 8; // State bits 8.. : visible last frame, one per viewport
 struct FilterPush { float roughness; float envResolution; uint32_t mode; uint32_t sampleCount; };
 
-enum : uint32_t { ViewFlagIBL = 1, ViewFlagRTShadows = 2, ViewFlagFog = 4, ViewFlagFogExp = 8 };
+enum : uint32_t { ViewFlagIBL = 1, ViewFlagRTShadows = 2, ViewFlagFog = 4, ViewFlagFogExp = 8, ViewFlagSoftShadows = 16 };
 enum : uint32_t { MatRoughnessValue = 1, MatMetallicValue = 2, MatSpecularValue = 4, MatOpacityValue = 8,
 	MatRoughnessInvert = 16, MatAlphaInvert = 32 };
 
@@ -460,6 +462,7 @@ struct State
 	bool occlusionCulling = true;
 	float shadowDistance = 150.f;
 	AntiAliasing antiAliasing = AntiAliasing::Fxaa;
+	HRL_VulkanRenderSettings settings{1, 0.8f, 1.f, 1};
 
 	// Layouts / pipelines
 	VkDescriptorSetLayout viewLayout = VK_NULL_HANDLE;
@@ -531,6 +534,7 @@ struct State
 	VkDescriptorSetLayout indirectSetLayout = VK_NULL_HANDLE;
 	VkPipelineLayout indirectLayout = VK_NULL_HANDLE;
 	VkPipeline indirectPipeline = VK_NULL_HANDLE;
+	VkPipeline aoPipeline = VK_NULL_HANDLE, aoFilterPipeline = VK_NULL_HANDLE;
 	// Custom shaders and custom post-processes.
 	std::unordered_map<HRL_id, CustomShader> customShaders;
 	VkDescriptorSetLayout postSetLayout = VK_NULL_HANDLE; // scene, bright scene, depth, parameters, normals
