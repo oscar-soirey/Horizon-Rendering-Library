@@ -122,6 +122,10 @@ struct Form
 	float dissolve = 0.f;             // 0 solid, 1 torn into smoke (alpha tested)
 	float dissolveHeight = 0.f;       // the dissolve grows below this height, 0 : everywhere
 	bool twoSided = false;
+	// 1: the albedo, normal and roughness textures set on the material (HRL_MaterialSetTexture)
+	// give the form its matter; `color` stays its mean colour, `textureMean` is the one of the texture.
+	float textured = 0.f;
+	Color textureMean{0.2f, 0.2f, 0.2f};
 };
 
 class HeavenStyle
@@ -189,6 +193,8 @@ public:
 			HRL_MaterialSetFloat(m, "OpacityValue", 1.f);
 		}
 		if (f.twoSided) HRL_MaterialSetBool(m, HRL_MATERIAL_PARAM_TWO_SIDED, HRL_TRUE);
+		renderer_.SetFloat(name, "Textured", f.textured);
+		renderer_.SetVec3(name, "TextureMean", f.textureMean.r, f.textureMean.g, f.textureMean.b);
 		return m;
 	}
 	HRL_id CreateEmberMaterial(const std::string& name, Color color = {14.f, 4.2f, 1.1f}, float height = 10.f)

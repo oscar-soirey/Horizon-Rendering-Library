@@ -540,6 +540,8 @@ uniform float Dissolve = 0.0;       // 0 solid, 1 the silhouette tears into smok
 uniform float DissolveFrequency = 0.9;
 uniform float DissolveHeight = 0.0; // the dissolve grows below this height (smoky feet), 0 : everywhere
 uniform float Glow = 0.0;
+uniform float Textured = 0.0;        // the textures of the material: relief and variations of FormColor
+uniform vec3 TextureMean = vec3(0.2); // mean linear colour of the albedo texture
 
 void Surface(HRL_SurfaceInput i, inout HRL_Surface s)
 {
@@ -556,8 +558,8 @@ void Surface(HRL_SurfaceInput i, inout HRL_Surface s)
 
 	float fres = pow(1.0 - ndv, RimPower);
 	float flicker = mix(1.0, 0.4 + 1.2 * n.r, RimFlicker);
-	s.baseColor = FormColor;
-	s.roughness = FormRoughness;
+	s.baseColor = FormColor * mix(vec3(1.0), s.baseColor / TextureMean, Textured);
+	s.roughness = mix(FormRoughness, s.roughness, Textured);
 	s.metallic = 0.0;
 	s.specular = FormSpecular;
 	s.emissive = HvGlowColor * fres * (0.05 + 1.95 * behind) * atten * RimStrength * flicker + Glow * HvGlowColor * atten;
