@@ -20,10 +20,10 @@ MODELS = {  # name: resolution of the textures
     # Village
     "namaqualand_boulder_03": "2k", "namaqualand_boulder_05": "2k", "namaqualand_boulder_06": "2k",
     "street_lamp_01": "1k", "outdoor_table_chair_set_01": "1k", "wine_barrel_01": "1k", "wooden_crate_01": "1k",
-    "potted_plant_01": "1k", "planter_box_01": "1k", "lifebuoy": "1k", "shrub_04": "1k", "searsia_lucida": "1k",
+    "potted_plant_01": "1k", "planter_box_01": "1k", "lifebuoy": "1k", "shrub_04": "1k",
     # Heaven
     "dead_tree_trunk": "2k", "dead_quiver_trunk": "1k", "dry_branches_medium_01": "1k", "root_cluster_01": "1k",
-    "grass_medium_02": "1k", "gothic_statue": "1k",
+    "grass_medium_02": "1k",
 }
 TEXTURES = {
     "herringbone_parquet": "2k", "white_plaster_02": "1k", "brown_mud_leaves_01": "2k",
@@ -36,7 +36,7 @@ TEXTURES = {
 }
 # Opacity of the leaves, not in the glTF version: map of the API.
 ALPHA = {"fern_02": "Alpha", "shrub_02": "Alpha", "island_tree_02": "leaves_alpha", "potted_plant_02": "leaves_alpha",
-         "potted_plant_01": "leaves_alpha", "shrub_04": "Alpha", "searsia_lucida": "Alpha", "grass_medium_02": "Alpha"}
+         "potted_plant_01": "leaves_alpha", "shrub_04": "Alpha", "grass_medium_02": "Alpha"}
 MAPS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
 HDRIS = {"kloofendal_48d_partly_cloudy_puresky": "2k", "belfast_sunset_puresky": "2k", "photo_studio_loft_hall": "2k"}
 

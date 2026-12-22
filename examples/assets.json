@@ -1166,42 +1166,6 @@
    "size": 449241
   },
   {
-   "path": "models/searsia_lucida/searsia_lucida.gltf",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/searsia_lucida/searsia_lucida_1k.gltf",
-   "md5": "befd961f4f139131eda7dfca952e8d78",
-   "size": 31443
-  },
-  {
-   "path": "models/searsia_lucida/alpha.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/searsia_lucida/searsia_lucida_alpha_1k.jpg",
-   "md5": "4a5650a40700fa0db7ee77a265741aa4",
-   "size": 134566
-  },
-  {
-   "path": "models/searsia_lucida/searsia_lucida.bin",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/searsia_lucida/searsia_lucida.bin",
-   "md5": "aa4c42ee903a3ac22d53386d82480e6d",
-   "size": 17913396
-  },
-  {
-   "path": "models/searsia_lucida/textures/searsia_lucida_arm_1k.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/searsia_lucida/searsia_lucida_arm_1k.jpg",
-   "md5": "979fb34427cc5b5580ce89feaff65ef9",
-   "size": 580075
-  },
-  {
-   "path": "models/searsia_lucida/textures/searsia_lucida_diff_1k.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/searsia_lucida/searsia_lucida_diff_1k.jpg",
-   "md5": "d41a7089a41122ddc4edc96288105ecd",
-   "size": 498655
-  },
-  {
-   "path": "models/searsia_lucida/textures/searsia_lucida_nor_gl_1k.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/searsia_lucida/searsia_lucida_nor_gl_1k.jpg",
-   "md5": "a1e95f7d4cb702b8c6ddfedaafbadcc5",
-   "size": 793264
-  },
-  {
    "path": "models/dead_tree_trunk/dead_tree_trunk.gltf",
    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dead_tree_trunk/dead_tree_trunk_2k.gltf",
    "md5": "0101cc9b4167fee9872c4153602c1179",
@@ -1356,36 +1320,6 @@
    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/grass_medium_02/grass_medium_02_nor_gl_1k.jpg",
    "md5": "90b4c27b0c0ff058bd37b88bb70784c1",
    "size": 118146
-  },
-  {
-   "path": "models/gothic_statue/gothic_statue.gltf",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/gothic_statue/gothic_statue_1k.gltf",
-   "md5": "4fb49ae8f4278a0f5f1c7ca89a416f69",
-   "size": 2900
-  },
-  {
-   "path": "models/gothic_statue/gothic_statue.bin",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/gothic_statue/gothic_statue.bin",
-   "md5": "64ff6a07591c56042e01c780dce7685b",
-   "size": 912484
-  },
-  {
-   "path": "models/gothic_statue/textures/gothic_statue_arm_1k.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_arm_1k.jpg",
-   "md5": "0403abefbd62dfc03eb6b237d6d82119",
-   "size": 960949
-  },
-  {
-   "path": "models/gothic_statue/textures/gothic_statue_diff_1k.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_diff_1k.jpg",
-   "md5": "a8110eba7602d4d3ff00b05abf25397e",
-   "size": 1037433
-  },
-  {
-   "path": "models/gothic_statue/textures/gothic_statue_nor_gl_1k.jpg",
-   "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_nor_gl_1k.jpg",
-   "md5": "ecba6e86dc6dd8195710765f4889c895",
-   "size": 1064867
   },
   {
    "path": "textures/herringbone_parquet/diff.jpg",
