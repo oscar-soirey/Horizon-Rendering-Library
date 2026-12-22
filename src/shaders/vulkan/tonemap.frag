@@ -47,8 +47,8 @@ vec3 AgX(vec3 color)
 	v = 15.5 * v4 * v2 - 40.14 * v4 * v + 31.96 * v4 - 6.868 * v2 * v + 0.4298 * v2 + 0.1191 * v - 0.00232;
 	// Contrast and saturation close to a photograph.
 	float luma = dot(v, vec3(0.2126, 0.7152, 0.0722));
-	v = pow(max(v, vec3(0.0)), vec3(1.18));
-	v = max(mix(vec3(luma > 0.0 ? pow(luma, 1.18) : 0.0), v, 1.18), vec3(0.0));
+	v = pow(max(v, vec3(0.0)), vec3(1.1));
+	v = max(mix(vec3(luma > 0.0 ? pow(luma, 1.1) : 0.0), v, 1.15), vec3(0.0));
 	return pow(max(outset * v, vec3(0.0)), vec3(2.2));
 }
 // Khronos PBR neutral: keeps the base colours exactly (product visualisation).
@@ -100,10 +100,23 @@ void main()
 	float sharpen = uGrade.vignetteColor.w;
 	if (sharpen > 0.0001)
 	{
+		// On compressed values, within the range of the neighbours: no dark or
+		// bright outline around the highlights.
 		vec2 t = uGrade.screen.zw;
-		vec3 blur = (SceneColor(uv + vec2(-t.x, 0.0)) + SceneColor(uv + vec2(t.x, 0.0)) +
-			SceneColor(uv + vec2(0.0, -t.y)) + SceneColor(uv + vec2(0.0, t.y))) * 0.25;
-		color = max(vec3(0.0), color + (color - blur) * sharpen);
+		float scale = exp2(pc.exposure) * uGrade.color.x * texelFetch(uExposure, ivec2(0), 0).r;
+		vec3 c[5] = vec3[](color, SceneColor(uv + vec2(-t.x, 0.0)), SceneColor(uv + vec2(t.x, 0.0)),
+			SceneColor(uv + vec2(0.0, -t.y)), SceneColor(uv + vec2(0.0, t.y)));
+		vec3 lo = vec3(1.0), hi = vec3(0.0), sum = vec3(0.0);
+		for (int i = 0; i < 5; ++i)
+		{
+			c[i] = max(c[i], vec3(0.0)) * scale;
+			c[i] /= 1.0 + c[i];
+			lo = min(lo, c[i]);
+			hi = max(hi, c[i]);
+			if (i > 0) sum += c[i] * 0.25;
+		}
+		vec3 sharp = clamp(c[0] + (c[0] - sum) * sharpen, lo, min(hi, vec3(0.9999)));
+		color = sharp / (1.0 - sharp) / max(scale, 1e-6);
 	}
 	color *= exp2(pc.exposure) * uGrade.color.x * texelFetch(uExposure, ivec2(0), 0).r;
 	if (pc.toneMap == 1u) color = ACESOutput * RRTAndODTFit(ACESInput * color);
