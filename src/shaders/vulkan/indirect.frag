@@ -34,7 +34,7 @@ void main()
 	float roughness = normal.z;
 
 	// Light bounces inside the crevices of bright surfaces (Jimenez et al. 2016).
-	float visibility = min(diffuse.a, texelFetch(uAO, pixel, 0).r);
+	float visibility = min(diffuse.a, textureLod(uAO, gl_FragCoord.xy / vec2(textureSize(uDepth, 0)), 0.0).r);
 	vec3 a = 2.0404 * diffuse.rgb - 0.3324, b = -4.7951 * diffuse.rgb + 0.6417, c = 2.7552 * diffuse.rgb + 0.6903;
 	vec3 diffuseAO = max(vec3(visibility), ((visibility * a + b) * visibility + c) * visibility);
 	// Reflections are occluded in a narrower cone on smooth surfaces (Lagarde).
