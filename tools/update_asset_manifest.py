@@ -11,14 +11,16 @@ API = "https://api.polyhaven.com/files/"
 MODELS = {  # name: resolution of the textures
     # Interior
     "ArmChair_01": "2k", "modern_coffee_table_01": "1k", "marble_bust_01": "2k", "Camera_01": "2k",
-    "potted_plant_02": "1k", "ceramic_vase_01": "1k", "ceramic_vase_02": "1k", "wooden_bowl_01": "1k",
+    "potted_plant_02": "1k", "ceramic_vase_01": "1k", "ceramic_vase_02": "1k",
     "desk_lamp_arm_01": "1k", "fancy_picture_frame_01": "1k", "side_table_01": "1k", "tea_set_01": "1k",
-    "vintage_cabinet_01": "2k", "brass_candleholders": "1k", "Ukulele_01": "1k",
+    "vintage_cabinet_01": "2k", "Ukulele_01": "1k",
     # Forest
     "island_tree_02": "1k", "fern_02": "1k", "boulder_01": "2k", "namaqualand_boulder_02": "2k",
     "rock_moss_set_01": "2k", "dead_tree_trunk_02": "2k", "tree_stump_01": "2k", "shrub_02": "1k",
 }
-TEXTURES = {"herringbone_parquet": "2k", "white_plaster_02": "1k", "forrest_ground_01": "2k", "aerial_grass_rock": "2k"}
+TEXTURES = {"herringbone_parquet": "2k", "white_plaster_02": "1k", "brown_mud_leaves_01": "2k"}
+# Opacity of the leaves, not in the glTF version: map of the API.
+ALPHA = {"fern_02": "Alpha", "shrub_02": "Alpha", "island_tree_02": "leaves_alpha", "potted_plant_02": "leaves_alpha"}
 MAPS = {"Diffuse": "diff", "nor_gl": "nor_gl", "arm": "arm"}
 HDRIS = {"kloofendal_48d_partly_cloudy_puresky": "2k", "belfast_sunset_puresky": "2k", "photo_studio_loft_hall": "2k"}
 
@@ -40,6 +42,8 @@ def main():
             raise SystemExit(f"{name}: no glTF version")
         gltf = files["gltf"][res]["gltf"]
         out.append(entry(f"models/{name}/{name}.gltf", gltf))
+        if name in ALPHA:
+            out.append(entry(f"models/{name}/alpha.jpg", files[ALPHA[name]][res]["jpg"]))
         out += [entry(f"models/{name}/{path}", info) for path, info in sorted(gltf["include"].items())]
     for name, res in TEXTURES.items():
         maps = files_of(name)

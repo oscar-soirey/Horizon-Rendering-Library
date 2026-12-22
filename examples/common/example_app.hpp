@@ -100,6 +100,30 @@ inline HRL_GLTFModel* LoadModel(const std::string& name)
 	return HRL_LoadGLTF(AssetPath("models/" + name + "/" + name + ".gltf").c_str());
 }
 
+// Leaves: the opacity of the Poly Haven plants is a separate map (alpha.jpg).
+// `transmission`: light passing through the leaves.
+inline void SetLeafMaterial(const HRL_GLTFModel* model, const std::string& name, size_t primitive, float transmission = 0.5f)
+{
+	HRL_GLTFPrimitive p;
+	if (!HRL_GetGLTFPrimitive(model, primitive, &p)) return;
+	HRL_MaterialSetTexture(p.material, HRL_T_ALPHA, LoadTexture("models/" + name + "/alpha.jpg"));
+	HRL_MaterialSetInt(p.material, "OpacityUseValue", 0);
+	HRL_MaterialSetBool(p.material, HRL_MATERIAL_PARAM_TRANSLUCENT, HRL_FALSE);
+	HRL_MaterialSetBool(p.material, HRL_MATERIAL_PARAM_TWO_SIDED, HRL_TRUE);
+	HRL_MaterialSetFloat(p.material, HRL_MATERIAL_PARAM_TRANSMISSION, transmission);
+}
+
+// Foliage kind made of a model, or of one of its nodes.
+inline HRL_id FoliageFromModel(HRL_id scene, const HRL_GLTFModel* model, const std::string& only = "")
+{
+	const HRL_id foliage = HRL_CreateFoliage(scene);
+	HRL_GLTFPrimitive p;
+	for (size_t i = 0; i < HRL_GetGLTFPrimitiveCount(model); ++i)
+		if (HRL_GetGLTFPrimitive(model, i, &p) && (only.empty() || only == p.name))
+			HRL_AddFoliageMesh(foliage, p.vertices, p.vertex_count, p.indices, p.index_count, p.material);
+	return foliage;
+}
+
 // Places a model on the ground at (x, y, z), turned around the vertical axis (degrees).
 // `only`: name of the node to take, empty for the whole model.
 inline std::vector<HRL_id> PlaceModel(HRL_id scene, const HRL_GLTFModel* model, float x, float y, float z, float yaw = 0.f, float scale = 1.f,

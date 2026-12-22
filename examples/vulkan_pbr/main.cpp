@@ -66,6 +66,7 @@ void Place(HRL_id scene, const char* name, float x, float y, float z, float yaw 
 {
 	HRL_GLTFModel* model = LoadModel(name);
 	if (!model) return;
+	if (std::string(name) == "potted_plant_02") SetLeafMaterial(model, name, 1);
 	PlaceModel(scene, model, x, y, z, yaw, scale, only);
 	HRL_FreeGLTF(model);
 }
