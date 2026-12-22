@@ -786,6 +786,39 @@ static bool ThinOutParts(const HRL_MeshLODData& source, const std::vector<uint32
 	return out.indices.size() >= 3;
 }
 
+// Cards (leaves, grass) have free edges, assembled objects (a barrel and its
+// staves) are made of closed pieces: those must neither lose a piece nor open.
+static bool MadeOfCards(const HRL_MeshLODData& mesh)
+{
+	std::vector<uint32_t> welded(mesh.vertices.size());
+	// Only the position counts: the first vertex at each place.
+	std::vector<uint32_t> order(mesh.vertices.size());
+	for (size_t i = 0; i < order.size(); ++i) order[i] = (uint32_t)i;
+	auto position = [&](uint32_t i) { const float* p = mesh.vertices[i].position; return std::array<float, 3>{p[0], p[1], p[2]}; };
+	std::sort(order.begin(), order.end(), [&](uint32_t x, uint32_t y) { return position(x) < position(y); });
+	for (size_t i = 0; i < order.size(); ++i)
+		welded[order[i]] = i && position(order[i]) == position(order[i - 1]) ? welded[order[i - 1]] : order[i];
+	std::vector<uint64_t> edges;
+	edges.reserve(mesh.indices.size());
+	for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+		for (int e = 0; e < 3; ++e)
+		{
+			const uint64_t x = welded[mesh.indices[i + e]], y = welded[mesh.indices[i + (e + 1) % 3]];
+			edges.push_back(std::min(x, y) << 32 | std::max(x, y));
+		}
+	std::sort(edges.begin(), edges.end());
+	size_t distinct = 0, open = 0;
+	for (size_t i = 0; i < edges.size();)
+	{
+		size_t j = i;
+		while (j < edges.size() && edges[j] == edges[i]) ++j;
+		++distinct;
+		open += j - i == 1;
+		i = j;
+	}
+	return open * 10 > distinct;
+}
+
 static bool GenerateLODLevel(const HRL_MeshLODData& source, float ratio, HRL_MeshLODData& out)
 {
 	out = HRL_MeshLODData{};
@@ -793,7 +826,8 @@ static bool GenerateLODLevel(const HRL_MeshLODData& source, float ratio, HRL_Mes
 	const size_t triangles = source.indices.size() / 3;
 	uint32_t parts = 0;
 	const std::vector<uint32_t> part = ConnectedParts(source, parts);
-	if (parts > 32 && triangles / parts < 48) return ThinOutParts(source, part, parts, ratio, out);
+	const bool cards = MadeOfCards(source);
+	if (cards && parts > 32 && triangles / parts < 48) return ThinOutParts(source, part, parts, ratio, out);
 
 	// Edge collapses by quadric error, the normals and texture coordinates being
 	// part of the error (meshoptimizer).
@@ -811,7 +845,8 @@ static bool GenerateLODLevel(const HRL_MeshLODData& source, float ratio, HRL_Mes
 		source.vertices[0].position, source.vertices.size(), sizeof(HRL_Vertex3D), attributes.data(), sizeof(float) * 5, weights, 5,
 		nullptr, target, 0.1f, 0, nullptr);
 	// Hard edges everywhere can stop it early: ignore the attributes and the topology then.
-	if (count > target * 3 / 2)
+	// Not on closed objects, it would pierce them: they keep more triangles.
+	if (cards && count > target * 3 / 2)
 		count = std::min(count, meshopt_simplifySloppy(out.indices.data(), source.indices.data(), source.indices.size(),
 			source.vertices[0].position, source.vertices.size(), sizeof(HRL_Vertex3D), target, 0.2f, nullptr));
 	out.indices.resize(count);
