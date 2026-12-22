@@ -83,6 +83,9 @@ endif()
 set(HRL_SOURCES
     third_party/glad/glad.c
     third_party/ufbx/ufbx.c
+    third_party/meshoptimizer/simplifier.cpp
+    third_party/meshoptimizer/allocator.cpp
+    third_party/meshoptimizer/vcacheoptimizer.cpp
     ${EMBEDDED_SOURCES}
 
     # Frontend: implementation of the public API, one file per domain

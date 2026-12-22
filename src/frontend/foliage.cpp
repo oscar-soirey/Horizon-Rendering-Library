@@ -424,8 +424,9 @@ int HRL_AddFoliageMesh(HRL_id _foliage, const HRL_Vertex3D* _vertices, size_t _v
 	}
 	mesh.lods_.push_back(std::move(base));
 	mesh.triangle_count_ = mesh.lods_[0].indices.size() / 3;
-	// Three levels of detail: LOD 0 near, then about 1/2 and 1/4 of the triangles.
-	GenerateMeshLODs(&mesh, 3);
+	// Three levels of detail: LOD 0 near, then 1/2 and 1/4 of the triangles, or
+	// 1/4 and 1/16 for detailed models (scans, trees with real leaves).
+	GenerateMeshLODs(&mesh, 3, mesh.triangle_count_ > 4000 ? 0.25f : 0.5f);
 
 	part->mesh_id = GenerateHRL_ID();
 	const HRL_MeshLODData& lod0 = mesh.lods_[0];

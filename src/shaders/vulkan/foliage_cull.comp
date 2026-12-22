@@ -78,6 +78,8 @@ void main()
 		if (shadow)
 		{
 			// One level, no dithering: the shadow of a fading plant goes at mid-fade.
+			// A coarser level is enough for a shadow, and there are several cascades.
+			if (int(level) < meshLods - 1) ++level;
 			if (fade >= 0.5) Emit(level, index, 1.0, false);
 			continue;
 		}

@@ -250,6 +250,18 @@ private:
 		return id;
 	}
 
+	// KHR_texture_transform of the base colour, applied to the coordinates: the
+	// maps of a material share them.
+	static glm::mat3x2 TextureTransform(const Json& m)
+	{
+		const Json texture = m.value("pbrMetallicRoughness", Json::object()).value("baseColorTexture", Json::object());
+		const Json t = texture.value("extensions", Json::object()).value("KHR_texture_transform", Json::object());
+		const std::vector<float> offset = t.value("offset", std::vector<float>{0.f, 0.f}), scale = t.value("scale", std::vector<float>{1.f, 1.f});
+		if (offset.size() != 2 || scale.size() != 2) return glm::mat3x2(1.f);
+		const float r = t.value("rotation", 0.f), c = std::cos(r), s = std::sin(r);
+		return glm::mat3x2(glm::vec2(c, -s) * scale[0], glm::vec2(s, c) * scale[1], glm::vec2(offset[0], offset[1]));
+	}
+
 	HRL_id LoadMaterial(const Json& m)
 	{
 		const HRL_id id = HRL_CreateMaterial(HRL_MESH_3D_SHADER);
@@ -388,11 +400,16 @@ private:
 
 		std::vector<glm::vec3> P(count), N(count, glm::vec3(0.f)), T(count, glm::vec3(0.f)), B(count, glm::vec3(0.f));
 		std::vector<glm::vec2> UV(count, glm::vec2(0.f));
+		const glm::mat3x2 uvTransform = p.contains("material") ? TextureTransform(Array("materials").at(p["material"].get<size_t>())) : glm::mat3x2(1.f);
 		for (size_t i = 0; i < count; ++i)
 		{
 			P[i] = glm::vec3(world * glm::vec4(position[i * 3], position[i * 3 + 1], position[i * 3 + 2], 1.f));
 			// HRL textures start at the bottom row, glTF ones at the top.
-			if (!uv.empty()) UV[i] = glm::vec2(uv[i * 2], 1.f - uv[i * 2 + 1]);
+			if (!uv.empty())
+			{
+				const glm::vec2 t = uvTransform * glm::vec3(uv[i * 2], uv[i * 2 + 1], 1.f);
+				UV[i] = glm::vec2(t.x, 1.f - t.y);
+			}
 			if (!normal.empty()) N[i] = normalMatrix * glm::vec3(normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]);
 			model_.min = glm::min(model_.min, P[i]);
 			model_.max = glm::max(model_.max, P[i]);

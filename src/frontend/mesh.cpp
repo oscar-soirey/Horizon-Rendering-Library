@@ -1,6 +1,10 @@
 // HRL frontend - meshes, sprites, LODs.
 #include "frontend_internal.h"
 
+#include <meshoptimizer/meshoptimizer.h>
+
+#include <array>
+
 //Meshes//
 HRL_id HRL_CreateMeshSprite(HRL_id _sceneid)
 {
@@ -287,7 +291,7 @@ float HRL_GetMeshCameraDistance(HRL_id _meshid)
 }
 
 
-static bool RebuildLODs(HRL_Mesh* mesh);
+static bool RebuildLODs(HRL_Mesh* mesh, float ratio = 0.5f);
 
 static HRL_Mesh* GetMeshForLOD(HRL_id id, const char* errorMessage)
 {
@@ -691,205 +695,154 @@ HRL_id HRL_CreateMesh3D(HRL_id _sceneid, const HRL_Vertex3D* _vertices, size_t _
 }
 
 
-static glm::vec3 LODPosition(const HRL_Vertex3D& v) { return glm::vec3(v.position[0],v.position[1],v.position[2]); }
-static glm::vec3 LODNormal(const HRL_Vertex3D& v) { return glm::vec3(v.normal[0],v.normal[1],v.normal[2]); }
-static glm::vec3 LODTangent(const HRL_Vertex3D& v) { return glm::vec3(v.tangent[0],v.tangent[1],v.tangent[2]); }
-static glm::vec3 LODBitangent(const HRL_Vertex3D& v) { return glm::vec3(v.bitangent[0],v.bitangent[1],v.bitangent[2]); }
-static glm::vec3 LODSafeNormalize(const glm::vec3& v,const glm::vec3& fallback){float l2=glm::dot(v,v);if(!std::isfinite(l2)||l2<1e-10f)return fallback;return v/std::sqrt(l2);}
-static void LODSetVertex(HRL_Vertex3D& d,const glm::vec3&p,const glm::vec3&n,const glm::vec2&uv,const glm::vec3&t,const glm::vec3&b){d.position[0]=p.x;d.position[1]=p.y;d.position[2]=p.z;d.normal[0]=n.x;d.normal[1]=n.y;d.normal[2]=n.z;d.uv[0]=uv.x;d.uv[1]=uv.y;d.tangent[0]=t.x;d.tangent[1]=t.y;d.tangent[2]=t.z;d.bitangent[0]=b.x;d.bitangent[1]=b.y;d.bitangent[2]=b.z;}
-
-static bool GenerateLODLevel(const HRL_MeshLODData& source, float ratio, HRL_MeshLODData& out)
+// ---------------------------------------------------------------------------
+// Levels of detail
+// ---------------------------------------------------------------------------
+// Group of each vertex: vertices joined by triangles, or at the same position
+// (duplicated along the texture seams).
+static std::vector<uint32_t> ConnectedParts(const HRL_MeshLODData& mesh, uint32_t& count)
 {
-	out.vertices.clear();
-	out.indices.clear();
-	if (source.vertices.size() < 3 || source.indices.size() < 3)
-		return false;
-
-	const double r = std::clamp((double)ratio, 0.01, 1.0);
-	const size_t target = std::max<size_t>(
-		3,
-		std::min(source.vertices.size(),
-			(size_t)std::llround((double)source.vertices.size() * r)));
-	if (target >= source.vertices.size())
+	std::vector<uint32_t> parent(mesh.vertices.size());
+	for (size_t i = 0; i < parent.size(); ++i) parent[i] = (uint32_t)i;
+	auto find = [&](uint32_t v)
 	{
-		out = source;
-		return true;
-	}
-
-	glm::vec3 minP(std::numeric_limits<float>::max());
-	glm::vec3 maxP(std::numeric_limits<float>::lowest());
-	for (const auto& v : source.vertices)
-	{
-		const glm::vec3 p = LODPosition(v);
-		if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
-			return false;
-		minP = glm::min(minP, p);
-		maxP = glm::max(maxP, p);
-	}
-
-	const glm::vec3 extent = glm::max(maxP - minP, glm::vec3(1e-5f));
-	const double e[3] = { extent.x, extent.y, extent.z };
-	int dims[3] = { 1, 1, 1 };
-	bool fixed[3] = { false, false, false };
-
-	// Allocate the target number of spatial cells according to object aspect
-	// ratio. Thin geometry (planes/lines) keeps its thin axis at one cell rather
-	// than wasting the 3D grid budget on empty volume.
-	for (;;)
-	{
-		double activeProduct = 1.0;
-		int activeCount = 0;
-		double activeExtentProduct = 1.0;
-		for (int axis = 0; axis < 3; ++axis)
-		{
-			if (!fixed[axis])
-			{
-				++activeCount;
-				activeExtentProduct *= e[axis];
-			}
-		}
-		(void)activeProduct;
-		if (activeCount == 0)
-			break;
-
-		const double scale = std::pow((double)target / std::max(activeExtentProduct, 1e-30), 1.0 / activeCount);
-		bool clampedAxis = false;
-		for (int axis = 0; axis < 3; ++axis)
-		{
-			if (fixed[axis])
-				continue;
-			const double raw = scale * e[axis];
-			if (raw < 1.0)
-			{
-				dims[axis] = 1;
-				fixed[axis] = true;
-				clampedAxis = true;
-			}
-		}
-		if (!clampedAxis)
-		{
-			for (int axis = 0; axis < 3; ++axis)
-			{
-				if (!fixed[axis])
-					dims[axis] = std::max(1, (int)std::lround(scale * e[axis]));
-			}
-			break;
-		}
-	}
-
-	// Make the actual grid product close to the requested cell count. Rounding
-	// can leave a few cells unused or create slightly more cells than requested;
-	// that is intentional and keeps aspect ratio stable.
-	const size_t maxDim = (size_t)std::numeric_limits<int>::max();
-	for (int axis = 0; axis < 3; ++axis)
-		dims[axis] = std::clamp(dims[axis], 1, (int)std::min(target, maxDim));
-
-	struct Accumulator
-	{
-		glm::vec3 p{0}, n{0}, t{0}, b{0};
-		glm::vec2 uv{0};
-		uint32_t count = 0;
+		while (parent[v] != v) v = parent[v] = parent[parent[v]];
+		return v;
 	};
-
-	struct CellKey
+	struct PositionHash
 	{
-		int x, y, z;
-		bool operator==(const CellKey& other) const
+		size_t operator()(const std::array<float, 3>& p) const noexcept
 		{
-			return x == other.x && y == other.y && z == other.z;
-		}
-	};
-	struct CellKeyHash
-	{
-		size_t operator()(const CellKey& key) const noexcept
-		{
-			size_t h = std::hash<int>{}(key.x);
-			h ^= std::hash<int>{}(key.y) + (h << 6) + (h >> 2);
-			h ^= std::hash<int>{}(key.z) + (h << 6) + (h >> 2);
+			uint32_t h = 2166136261u;
+			for (float f : p) { uint32_t bits; std::memcpy(&bits, &f, 4); h = (h ^ bits) * 16777619u; h ^= h >> 15; }
 			return h;
 		}
 	};
-
-	std::unordered_map<CellKey, uint32_t, CellKeyHash> cells;
-	std::vector<Accumulator> acc;
-	std::vector<uint32_t> map(source.vertices.size());
-	cells.reserve(std::min(target * 2u, source.vertices.size() * 2u));
-	acc.reserve(std::min(target, source.vertices.size()));
-
-	auto key = [&](const glm::vec3& p)
+	std::unordered_map<std::array<float, 3>, uint32_t, PositionHash> first;
+	first.reserve(mesh.vertices.size());
+	for (size_t i = 0; i < mesh.vertices.size(); ++i)
 	{
-		const glm::vec3 q = (p - minP) / extent;
-		const int x = std::clamp((int)std::floor(q.x * dims[0]), 0, dims[0] - 1);
-		const int y = std::clamp((int)std::floor(q.y * dims[1]), 0, dims[1] - 1);
-		const int z = std::clamp((int)std::floor(q.z * dims[2]), 0, dims[2] - 1);
-		return CellKey{x, y, z};
-	};
+		const float* p = mesh.vertices[i].position;
+		auto [it, inserted] = first.emplace(std::array<float, 3>{p[0], p[1], p[2]}, (uint32_t)i);
+		if (!inserted) parent[find((uint32_t)i)] = find(it->second);
+	}
+	for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+	{
+		parent[find(mesh.indices[i + 1])] = find(mesh.indices[i]);
+		parent[find(mesh.indices[i + 2])] = find(mesh.indices[i]);
+	}
+	std::vector<uint32_t> part(mesh.vertices.size()), name(mesh.vertices.size(), UINT32_MAX);
+	count = 0;
+	for (size_t i = 0; i < part.size(); ++i)
+	{
+		uint32_t& n = name[find((uint32_t)i)];
+		if (n == UINT32_MAX) n = count++;
+		part[i] = n;
+	}
+	return part;
+}
 
+// Vertices used by the indices only, in the order of their first use.
+static void CompactVertices(const std::vector<HRL_Vertex3D>& source, HRL_MeshLODData& mesh)
+{
+	std::vector<uint32_t> remap(source.size(), UINT32_MAX);
+	mesh.vertices.clear();
+	for (HRL_uint& i : mesh.indices)
+	{
+		if (remap[i] == UINT32_MAX) { remap[i] = (uint32_t)mesh.vertices.size(); mesh.vertices.push_back(source[i]); }
+		i = remap[i];
+	}
+}
+
+// Leaves, needles, grass: hundreds of small separate pieces cannot lose
+// triangles without disappearing. Fewer pieces are kept, enlarged so that the
+// whole covers the same area.
+static bool ThinOutParts(const HRL_MeshLODData& source, const std::vector<uint32_t>& part, uint32_t parts, float ratio, HRL_MeshLODData& out)
+{
+	std::vector<glm::vec3> center(parts, glm::vec3(0.f));
+	std::vector<uint32_t> size(parts, 0);
 	for (size_t i = 0; i < source.vertices.size(); ++i)
 	{
-		const auto& v = source.vertices[i];
-		auto [it, inserted] = cells.emplace(key(LODPosition(v)), (uint32_t)acc.size());
-		if (inserted)
-			acc.emplace_back();
-		map[i] = it->second;
-		Accumulator& a = acc[it->second];
-		a.p += LODPosition(v);
-		a.n += LODNormal(v);
-		a.t += LODTangent(v);
-		a.b += LODBitangent(v);
-		a.uv += glm::vec2(v.uv[0], v.uv[1]);
-		++a.count;
+		const float* p = source.vertices[i].position;
+		center[part[i]] += glm::vec3(p[0], p[1], p[2]);
+		++size[part[i]];
 	}
-
-	out.vertices.resize(acc.size());
-	for (size_t i = 0; i < acc.size(); ++i)
+	for (uint32_t i = 0; i < parts; ++i) center[i] /= (float)std::max(size[i], 1u);
+	// The pieces of a coarser level are among those of the finer ones: nothing jumps.
+	auto kept = [&](uint32_t p)
 	{
-		const auto& a = acc[i];
-		const float inv = 1.0f / std::max(1u, a.count);
-		const glm::vec3 n = LODSafeNormalize(a.n * inv, {0, 1, 0});
-		glm::vec3 t = a.t * inv;
-		t -= n * glm::dot(n, t);
-		t = LODSafeNormalize(t, {1, 0, 0});
-		const glm::vec3 b = LODSafeNormalize(glm::cross(n, t), {0, 0, 1});
-		LODSetVertex(out.vertices[i], a.p * inv, n, a.uv * inv, t, b);
-	}
-
-	std::set<std::tuple<HRL_uint, HRL_uint, HRL_uint>> seen;
-	out.indices.reserve(source.indices.size());
+		uint32_t h = p * 2654435761u;
+		h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15;
+		return (float)(h & 0xFFFFFFu) / 16777216.f < ratio;
+	};
+	std::vector<HRL_Vertex3D> enlarged = source.vertices;
+	const float scale = 1.f / std::sqrt(ratio);
+	for (size_t i = 0; i < enlarged.size(); ++i)
+		for (int c = 0; c < 3; ++c)
+			enlarged[i].position[c] = center[part[i]][c] + (enlarged[i].position[c] - center[part[i]][c]) * scale;
 	for (size_t i = 0; i + 2 < source.indices.size(); i += 3)
-	{
-		const HRL_uint a = map[source.indices[i]];
-		const HRL_uint b = map[source.indices[i + 1]];
-		const HRL_uint c = map[source.indices[i + 2]];
-		if (a == b || b == c || a == c)
-			continue;
-
-		HRL_uint x = a, y = b, z = c;
-		if (x > y) std::swap(x, y);
-		if (y > z) std::swap(y, z);
-		if (x > y) std::swap(x, y);
-		if (!seen.emplace(x, y, z).second)
-			continue;
-
-		out.indices.push_back(a);
-		out.indices.push_back(b);
-		out.indices.push_back(c);
-	}
-
-	return out.indices.size() >= 3 && out.vertices.size() >= 3;
+		if (kept(part[source.indices[i]])) out.indices.insert(out.indices.end(), &source.indices[i], &source.indices[i] + 3);
+	CompactVertices(enlarged, out);
+	return out.indices.size() >= 3;
 }
 
-static bool RebuildLODs(HRL_Mesh* mesh)
+static bool GenerateLODLevel(const HRL_MeshLODData& source, float ratio, HRL_MeshLODData& out)
 {
-	if(!mesh||mesh->type_==HRL_SPRITE||mesh->lods_.empty())return false;const size_t desired=std::max<size_t>(1,mesh->lod_levels_);HRL_MeshLODData base=mesh->lods_[0];mesh->lods_.clear();mesh->lods_.push_back(std::move(base));for(size_t level=1;level<desired;++level){HRL_MeshLODData lod;if(!GenerateLODLevel(mesh->lods_[0],std::pow(0.5f,(float)level),lod))break;if(lod.indices.size()>=mesh->lods_.back().indices.size())break;mesh->lods_.push_back(std::move(lod));}mesh->last_lod_level_=std::clamp(mesh->last_lod_level_,0,(int)mesh->lods_.size()-1);return true;
+	out = HRL_MeshLODData{};
+	if (source.vertices.size() < 3 || source.indices.size() < 3) return false;
+	const size_t triangles = source.indices.size() / 3;
+	uint32_t parts = 0;
+	const std::vector<uint32_t> part = ConnectedParts(source, parts);
+	if (parts > 32 && triangles / parts < 48) return ThinOutParts(source, part, parts, ratio, out);
+
+	// Edge collapses by quadric error, the normals and texture coordinates being
+	// part of the error (meshoptimizer).
+	const size_t target = std::max<size_t>((size_t)(triangles * ratio), 1) * 3;
+	std::vector<float> attributes(source.vertices.size() * 5);
+	for (size_t i = 0; i < source.vertices.size(); ++i)
+	{
+		const HRL_Vertex3D& v = source.vertices[i];
+		const float a[5] = {v.normal[0], v.normal[1], v.normal[2], v.uv[0], v.uv[1]};
+		std::copy(a, a + 5, &attributes[i * 5]);
+	}
+	const float weights[5] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+	out.indices.resize(source.indices.size());
+	size_t count = meshopt_simplifyWithAttributes(out.indices.data(), source.indices.data(), source.indices.size(),
+		source.vertices[0].position, source.vertices.size(), sizeof(HRL_Vertex3D), attributes.data(), sizeof(float) * 5, weights, 5,
+		nullptr, target, 0.1f, 0, nullptr);
+	// Hard edges everywhere can stop it early: ignore the attributes and the topology then.
+	if (count > target * 3 / 2)
+		count = std::min(count, meshopt_simplifySloppy(out.indices.data(), source.indices.data(), source.indices.size(),
+			source.vertices[0].position, source.vertices.size(), sizeof(HRL_Vertex3D), target, 0.2f, nullptr));
+	out.indices.resize(count);
+	if (count < 3) return false;
+	meshopt_optimizeVertexCache(out.indices.data(), out.indices.data(), count, source.vertices.size());
+	CompactVertices(source.vertices, out);
+	return out.vertices.size() >= 3;
+}
+
+static bool RebuildLODs(HRL_Mesh* mesh, float ratio)
+{
+	if (!mesh || mesh->type_ == HRL_SPRITE || mesh->lods_.empty()) return false;
+	const size_t desired = std::max<size_t>(1, mesh->lod_levels_);
+	mesh->lods_.resize(1);
+	for (size_t level = 1; level < desired; ++level)
+	{
+		HRL_MeshLODData lod;
+		if (!GenerateLODLevel(mesh->lods_[0], std::pow(ratio, (float)level), lod)) break;
+		if (lod.indices.size() >= mesh->lods_.back().indices.size()) break;
+		mesh->lods_.push_back(std::move(lod));
+	}
+	mesh->last_lod_level_ = std::clamp(mesh->last_lod_level_, 0, (int)mesh->lods_.size() - 1);
+	return true;
 }
 
 
-bool GenerateMeshLODs(HRL_Mesh* mesh, HRL_uint levels)
+bool GenerateMeshLODs(HRL_Mesh* mesh, HRL_uint levels, float ratio)
 {
 	if (!mesh) return false;
 	mesh->lod_levels_ = std::max<HRL_uint>(1u, levels);
-	return RebuildLODs(mesh);
+	return RebuildLODs(mesh, ratio);
 }
 
 HRL_id HRL_CreateMesh(HRL_id _sceneid, HRL_EMeshType _type, const float *_vertices)
