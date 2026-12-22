@@ -26,7 +26,10 @@
 #include <Raven.h>
 
 #include "native_surface.h"
+#include "../common/example_app.hpp" // models and textures of examples/assets
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -37,7 +40,7 @@
 namespace
 {
 const float kPi = 3.14159265358979f;
-const float kFovY = 55.f;
+const float kFovY = 45.f;
 const char* const kSceneFile = "hrl_editor_scene.txt";
 
 // ---------------------------------------------------------------------------
@@ -63,6 +66,17 @@ const char kLayout[] = R"xml(
       <Button Text="New" Style="Flat" OnClicked="scene.new"/>
       <Button Text="Load" Style="Flat" OnClicked="scene.load" Tooltip="Ctrl+O"/>
       <Button Text="Save" Style="Primary" OnClicked="scene.save" Tooltip="Ctrl+S"/>
+    </HBox>
+    <HBox Spacing="6" Slot.Padding="6">
+      <Button Text="+ Armchair" OnClicked="model.0"/>
+      <Button Text="+ Coffee table" OnClicked="model.1"/>
+      <Button Text="+ Cabinet" OnClicked="model.2"/>
+      <Button Text="+ Bust" OnClicked="model.3"/>
+      <Button Text="+ Plant" OnClicked="model.4"/>
+      <Button Text="+ Vase" OnClicked="model.5"/>
+      <Button Text="+ Camera" OnClicked="model.6"/>
+      <Button Text="+ Barrel" OnClicked="model.7"/>
+      <Button Text="+ Rock" OnClicked="model.8"/>
     </HBox>
     <Separator/>
     <HBox Slot.Fill="1">
@@ -115,15 +129,15 @@ const char kLayout[] = R"xml(
                 <Label Text="Sun height" Slot.Column="0" Slot.Row="0" Slot.VAlign="Center"/>
                 <Slider Name="sun_pitch" Slot.Column="1" Slot.Row="0" Min="3" Max="90" Value="48" OnChanged="env.edit"/>
                 <Label Text="Sun heading" Slot.Column="0" Slot.Row="1" Slot.VAlign="Center"/>
-                <Slider Name="sun_yaw" Slot.Column="1" Slot.Row="1" Min="0" Max="360" Value="35" OnChanged="env.edit"/>
+                <Slider Name="sun_yaw" Slot.Column="1" Slot.Row="1" Min="0" Max="360" Value="305" OnChanged="env.edit"/>
                 <Label Text="Sun intensity" Slot.Column="0" Slot.Row="2" Slot.VAlign="Center"/>
                 <Slider Name="sun_intensity" Slot.Column="1" Slot.Row="2" Min="0" Max="15" Value="4" OnChanged="env.edit"/>
                 <Label Text="Exposure" Slot.Column="0" Slot.Row="3" Slot.VAlign="Center"/>
                 <Slider Name="exposure" Slot.Column="1" Slot.Row="3" Min="-4" Max="4" Value="0" OnChanged="env.edit"/>
                 <Label Text="Bloom" Slot.Column="0" Slot.Row="4" Slot.VAlign="Center"/>
-                <Slider Name="bloom" Slot.Column="1" Slot.Row="4" Min="0" Max="3" Value="1" OnChanged="env.edit"/>
+                <Slider Name="bloom" Slot.Column="1" Slot.Row="4" Min="0" Max="3" Value="0.3" OnChanged="env.edit"/>
               </Grid>
-              <Checkbox Name="rt" Text="Ray traced shadows" Style="Switch" OnChanged="env.edit"/>
+              <Checkbox Name="rt" Text="Ray tracing" Style="Switch" OnChanged="env.edit"/>
             </VBox>
           </Expander>
           <Label Wrap="true" Opacity="0.6" Text="Left click: select - drag: move (Shift: up / down). Right button + W A S D Q E: fly. F: focus, Delete: remove."/>
@@ -274,6 +288,18 @@ MeshData MakePlane()
 enum Shape { kCube, kSphere, kCylinder, kCone, kPlane, kShapeCount };
 const char* const kShapeNames[kShapeCount] = {"Cube", "Sphere", "Cylinder", "Cone", "Plane"};
 
+// Scanned models (examples/assets), after the shapes in Object::shape. `leaves`:
+// primitive whose opacity is a separate map, -1 when there is none.
+struct ModelInfo { const char* file; const char* name; int leaves; };
+const ModelInfo kModels[] = {{"ArmChair_01", "Armchair", -1}, {"modern_coffee_table_01", "Coffee table", -1}, {"vintage_cabinet_01", "Cabinet", -1},
+	{"marble_bust_01", "Bust", -1}, {"potted_plant_01", "Plant", 3}, {"ceramic_vase_01", "Vase", -1}, {"Camera_01", "Camera", -1}, {"wine_barrel_01", "Barrel", -1},
+	{"namaqualand_boulder_05", "Rock", -1}};
+enum { kModelCount = sizeof(kModels) / sizeof(kModels[0]), kKindCount = kShapeCount + kModelCount };
+enum Model { kArmchair = kShapeCount, kTable, kCabinet, kBust, kPlant, kVase, kCamera, kBarrel, kRock };
+bool IsModel(int shape) { return shape >= kShapeCount; }
+const char* KindName(int shape) { return IsModel(shape) ? kModels[shape - kShapeCount].name : kShapeNames[shape]; }
+struct LoadedModel { HRL_GLTFModel* gltf = nullptr; bool tried = false; Vec3 lo, hi; };
+
 // ---------------------------------------------------------------------------
 //  Editor state
 // ---------------------------------------------------------------------------
@@ -281,7 +307,8 @@ struct Object
 {
 	std::string name;
 	int shape = kCube;
-	HRL_id mesh = HRL_INVALID_ID, material = HRL_INVALID_ID;
+	std::vector<HRL_id> meshes;            // one, or the parts of a model
+	HRL_id material = HRL_INVALID_ID;      // shapes only: a model keeps its scanned materials
 	Vec3 position, rotation, scale{1, 1, 1};
 	Vec3 color{0.8f, 0.8f, 0.8f};
 	float roughness = 0.5f, metallic = 0.f, emissive = 0.f, opacity = 1.f;
@@ -306,14 +333,15 @@ struct Editor
 
 	HRL_id scene = HRL_INVALID_ID, camera = HRL_INVALID_ID, sun = HRL_INVALID_ID, post = HRL_INVALID_ID, floor = HRL_INVALID_ID;
 	MeshData shapes[kShapeCount];
+	LoadedModel models[kModelCount];
 	std::vector<Object> objects;
 	int selected = -1;
-	int nameCounter[kShapeCount] = {};
+	int nameCounter[kKindCount] = {};
 	bool syncing = false; // the inspector is being filled: its "changed" actions are ignored
 
 	// Camera.
-	Vec3 camPos{-7.f, 4.5f, 8.f};
-	float pitch = -22.f, yaw = -48.f;
+	Vec3 camPos{-0.35f, 1.65f, 4.6f};
+	float pitch = -12.f, yaw = -89.f;
 	int viewWidth = 0, viewHeight = 0;
 
 	// Mouse interaction in the viewport.
@@ -399,13 +427,17 @@ bool RayToPlane(Vec3 dir, float height, Vec3* hit)
 // ---------------------------------------------------------------------------
 void ApplyTransform(const Object& o)
 {
-	HRL_SetMeshLocation(o.mesh, o.position.x, o.position.y, o.position.z);
-	HRL_SetMeshRotation(o.mesh, o.rotation.x, o.rotation.y, o.rotation.z);
-	HRL_SetMeshScale(o.mesh, o.scale.x, o.scale.y, o.scale.z);
+	for (HRL_id mesh : o.meshes)
+	{
+		HRL_SetMeshLocation(mesh, o.position.x, o.position.y, o.position.z);
+		HRL_SetMeshRotation(mesh, o.rotation.x, o.rotation.y, o.rotation.z);
+		HRL_SetMeshScale(mesh, o.scale.x, o.scale.y, o.scale.z);
+	}
 }
 
 void ApplyMaterial(const Object& o)
 {
+	if (IsModel(o.shape)) return;
 	HRL_MaterialSetVec3(o.material, "TintColor", o.color.x, o.color.y, o.color.z);
 	HRL_MaterialSetInt(o.material, "RoughnessUseValue", 1);
 	HRL_MaterialSetFloat(o.material, "RoughnessValue", o.roughness);
@@ -418,13 +450,50 @@ void ApplyMaterial(const Object& o)
 	HRL_MaterialSetFloat(o.material, "OpacityValue", o.translucent ? o.opacity : 1.f);
 }
 
-// Creates the HRL mesh and material of an object description.
+// The model, loaded at its first use; nullptr when the assets are missing.
+const LoadedModel* GetModel(int shape)
+{
+	LoadedModel& m = g.models[shape - kShapeCount];
+	if (!m.tried)
+	{
+		m.tried = true;
+		const ModelInfo& info = kModels[shape - kShapeCount];
+		if (example::AssetsAvailable()) m.gltf = example::LoadModel(info.file);
+		if (m.gltf && info.leaves >= 0) example::SetLeafMaterial(m.gltf, info.file, (size_t)info.leaves);
+		m.lo = {1e9f, 1e9f, 1e9f};
+		m.hi = {-1e9f, -1e9f, -1e9f};
+		HRL_GLTFPrimitive p;
+		for (size_t i = 0; m.gltf && i < HRL_GetGLTFPrimitiveCount(m.gltf); ++i)
+			for (size_t v = 0; HRL_GetGLTFPrimitive(m.gltf, i, &p) && v < p.vertex_count; ++v)
+			{
+				const float* q = p.vertices[v].position;
+				m.lo = {std::min(m.lo.x, q[0]), std::min(m.lo.y, q[1]), std::min(m.lo.z, q[2])};
+				m.hi = {std::max(m.hi.x, q[0]), std::max(m.hi.y, q[1]), std::max(m.hi.z, q[2])};
+			}
+	}
+	return m.gltf ? &m : nullptr;
+}
+
+void Destroy(const Object& o)
+{
+	for (HRL_id mesh : o.meshes) HRL_DeleteMesh(mesh);
+	if (!IsModel(o.shape)) HRL_DeleteMaterial(o.material);
+}
+
+// Creates the HRL meshes and material of an object description.
 void Instantiate(Object& o)
 {
+	o.meshes.clear();
+	if (IsModel(o.shape))
+	{
+		o.meshes = example::PlaceModel(g.scene, GetModel(o.shape)->gltf, o.position.x, o.position.y, o.position.z);
+		ApplyTransform(o);
+		return;
+	}
 	const MeshData& data = g.shapes[o.shape];
 	o.material = HRL_CreateMaterial(HRL_MESH_3D_SHADER);
-	o.mesh = HRL_CreateMesh3D(g.scene, data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size());
-	HRL_SetMeshMaterial(o.mesh, o.material);
+	o.meshes.push_back(HRL_CreateMesh3D(g.scene, data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size()));
+	HRL_SetMeshMaterial(o.meshes[0], o.material);
 	ApplyMaterial(o);
 	ApplyTransform(o);
 }
@@ -453,14 +522,19 @@ int AddObject(Object o)
 void AddShape(int shape)
 {
 	if (!g.hrlReady) return;
+	if (IsModel(shape) && !GetModel(shape))
+	{
+		g.lastError = "the models are missing: run python fetch_assets.py";
+		return;
+	}
 	Object o;
 	o.shape = shape;
-	o.name = std::string(kShapeNames[shape]) + " " + std::to_string(++g.nameCounter[shape]);
+	o.name = std::string(KindName(shape)) + " " + std::to_string(++g.nameCounter[shape]);
 	// In front of the camera, on the ground.
 	const CameraBasis b = GetCameraBasis();
 	Vec3 hit;
 	if (!RayToPlane(b.forward, 0.f, &hit) || Length(hit - g.camPos) > 25.f) hit = g.camPos + b.forward * 8.f;
-	o.position = {hit.x, shape == kPlane ? 0.01f : 0.5f, hit.z};
+	o.position = {hit.x, IsModel(shape) ? 0.f : (shape == kPlane ? 0.01f : 0.5f), hit.z};
 	const Vec3 palette[5] = {{0.85f, 0.25f, 0.2f}, {0.2f, 0.5f, 0.9f}, {0.95f, 0.75f, 0.25f}, {0.3f, 0.75f, 0.4f}, {0.8f, 0.8f, 0.82f}};
 	o.color = palette[g.objects.size() % 5];
 	if (shape == kPlane) o.scale = {2.f, 1.f, 2.f};
@@ -471,8 +545,7 @@ void DeleteSelected()
 {
 	if (g.selected < 0) return;
 	const Object o = g.objects[(size_t)g.selected];
-	HRL_DeleteMesh(o.mesh);
-	HRL_DeleteMaterial(o.material);
+	Destroy(o);
 	g.objects.erase(g.objects.begin() + g.selected);
 	g.syncing = true;
 	Rlist_view_remove_item(g.ui.list, g.selected);
@@ -495,8 +568,7 @@ void ClearScene()
 {
 	for (const Object& o : g.objects)
 	{
-		HRL_DeleteMesh(o.mesh);
-		HRL_DeleteMaterial(o.material);
+		Destroy(o);
 	}
 	g.objects.clear();
 	g.syncing = true;
@@ -521,7 +593,7 @@ void SyncInspector()
 {
 	const bool has = g.selected >= 0;
 	Rwidget_set_enabled(g.ui.objectPanel, has);
-	Rwidget_set_enabled(g.ui.materialPanel, has);
+	Rwidget_set_enabled(g.ui.materialPanel, has && !IsModel(g.objects[(size_t)g.selected].shape));
 	if (!has) return;
 	const Object& o = g.objects[(size_t)g.selected];
 	g.syncing = true;
@@ -584,7 +656,13 @@ void ReadEnvironment()
 	HRL_MaterialSetFloat(g.post, "exposure", Rslider_get_value(g.ui.exposure));
 	HRL_MaterialSetFloat(g.post, "bloomStrength", Rslider_get_value(g.ui.bloom));
 	if (HRL_Vulkan_IsRayTracingSupported())
-		HRL_Vulkan_SetRayTracedShadows(Rcheckbox_is_checked(g.ui.rayTracing) ? HRL_TRUE : HRL_FALSE);
+	{
+		// Shadows, light bounced between the objects, reflections.
+		const int enabled = Rcheckbox_is_checked(g.ui.rayTracing) ? HRL_TRUE : HRL_FALSE;
+		HRL_Vulkan_SetRayTracedShadows(enabled);
+		HRL_SetGlobalIlluminationMethod(g.scene, enabled ? HRL_GI_RAY_TRACING : HRL_GI_NONE);
+		HRL_SetGlobalIlluminationEnabled(g.scene, enabled);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -619,11 +697,11 @@ void LoadScene()
 				&o.scale.x, &o.scale.y, &o.scale.z, &o.color.x, &o.color.y, &o.color.z,
 				&o.roughness, &o.metallic, &o.emissive, &o.opacity, &translucent, &consumed) < 18)
 			continue;
-		if (o.shape < 0 || o.shape >= kShapeCount) continue;
+		if (o.shape < 0 || o.shape >= kKindCount || (IsModel(o.shape) && !GetModel(o.shape))) continue;
 		o.translucent = translucent != 0;
 		o.name = line + consumed;
 		while (!o.name.empty() && (o.name.back() == '\n' || o.name.back() == '\r')) o.name.pop_back();
-		if (o.name.empty()) o.name = kShapeNames[o.shape];
+		if (o.name.empty()) o.name = KindName(o.shape);
 		AddObject(o);
 	}
 	std::fclose(file);
@@ -632,23 +710,41 @@ void LoadScene()
 
 void BuildDefaultScene()
 {
-	struct Preset { int shape; Vec3 pos, scale, color; float roughness, metallic, emissive, opacity; bool translucent; const char* name; };
+	struct Preset { int shape; Vec3 pos, scale, color; float yaw, roughness, metallic, emissive, opacity; bool translucent; const char* name; };
+	const Vec3 one{1, 1, 1};
 	const Preset presets[] = {
-		{kCube, {0.f, 0.75f, 0.f}, {1.5f, 1.5f, 1.5f}, {0.85f, 0.25f, 0.2f}, 0.45f, 0.f, 0.f, 1.f, false, "Red cube"},
-		{kSphere, {2.6f, 0.8f, 0.6f}, {1.6f, 1.6f, 1.6f}, {1.0f, 0.78f, 0.34f}, 0.2f, 1.f, 0.f, 1.f, false, "Gold sphere"},
-		{kCylinder, {-2.4f, 1.f, -0.6f}, {1.f, 2.f, 1.f}, {0.9f, 0.9f, 0.88f}, 0.7f, 0.f, 0.f, 1.f, false, "Pillar"},
-		{kCone, {-0.6f, 0.6f, 2.6f}, {1.2f, 1.2f, 1.2f}, {0.3f, 0.75f, 0.4f}, 0.5f, 0.f, 0.f, 1.f, false, "Cone"},
-		{kSphere, {1.2f, 0.4f, 2.8f}, {0.8f, 0.8f, 0.8f}, {0.2f, 1.0f, 0.5f}, 0.4f, 0.f, 4.f, 1.f, false, "Lamp"},
-		{kCube, {1.4f, 0.9f, -2.4f}, {2.4f, 1.8f, 0.06f}, {0.55f, 0.85f, 1.0f}, 0.08f, 0.f, 0.f, 0.35f, true, "Glass pane"},
+		{kCube, {-1.55f, 0.5f, -1.0f}, {0.42f, 1.f, 0.42f}, {0.62f, 0.60f, 0.56f}, 0.f, 0.55f, 0.f, 0.f, 1.f, false, "Pedestal"},
+		{kBust, {-1.55f, 1.f, -1.0f}, one, one, 25.f, 0.f, 0.f, 0.f, 1.f, false, "Bust"},
+		{kArmchair, {1.05f, 0.f, -0.75f}, one, one, -28.f, 0.f, 0.f, 0.f, 1.f, false, "Armchair"},
+		{kTable, {-0.2f, 0.f, 0.55f}, one, one, 8.f, 0.f, 0.f, 0.f, 1.f, false, "Coffee table"},
+		{kCabinet, {-0.25f, 0.f, -2.0f}, one, one, 0.f, 0.f, 0.f, 0.f, 1.f, false, "Cabinet"},
+		{kPlant, {-2.5f, 0.f, -0.1f}, one, one, 40.f, 0.f, 0.f, 0.f, 1.f, false, "Plant"},
+		{kBarrel, {2.35f, 0.f, -1.7f}, one, one, 70.f, 0.f, 0.f, 0.f, 1.f, false, "Barrel"},
+		{kSphere, {1.75f, 0.2f, 0.75f}, {0.4f, 0.4f, 0.4f}, {1.0f, 0.78f, 0.34f}, 0.f, 0.16f, 1.f, 0.f, 1.f, false, "Gold sphere"},
+		{kSphere, {-1.45f, 0.14f, 0.95f}, {0.28f, 0.28f, 0.28f}, {0.62f, 0.045f, 0.03f}, 0.f, 0.3f, 0.f, 0.f, 1.f, false, "Red sphere"},
+		{kCube, {2.35f, 0.75f, 0.3f}, {0.9f, 1.5f, 0.02f}, {0.75f, 0.9f, 0.95f}, 62.f, 0.04f, 0.f, 0.f, 0.18f, true, "Glass pane"},
 	};
 	for (const Preset& p : presets)
 	{
+		if (IsModel(p.shape) && !GetModel(p.shape)) continue;
 		Object o;
-		o.shape = p.shape; o.position = p.pos; o.scale = p.scale; o.color = p.color;
+		o.shape = p.shape; o.position = p.pos; o.scale = p.scale; o.color = p.color; o.rotation.y = p.yaw;
 		o.roughness = p.roughness; o.metallic = p.metallic; o.emissive = p.emissive;
 		o.opacity = p.opacity; o.translucent = p.translucent; o.name = p.name;
 		AddObject(o);
 	}
+	// On the table, wherever its top is.
+	if (const LoadedModel* table = GetModel(kTable))
+		for (const auto& [shape, x, z, yaw] : {std::array<float, 4>{(float)kCamera, -0.42f, 0.6f, 30.f}, std::array<float, 4>{(float)kVase, 0.1f, 0.5f, 0.f}})
+		{
+			if (!GetModel((int)shape)) continue;
+			Object o;
+			o.shape = (int)shape;
+			o.name = KindName(o.shape);
+			o.position = {x, table->hi.y, z};
+			o.rotation.y = yaw;
+			AddObject(o);
+		}
 }
 
 // ---------------------------------------------------------------------------
@@ -695,7 +791,12 @@ bool StartHrl(int width, int height)
 
 	HRL_SetSkySphereEnabled(g.scene, HRL_TRUE);
 	HRL_SetSkySphereColors(g.scene, 0.05f, 0.16f, 0.55f, 0.36f, 0.50f, 0.78f, 0.12f, 0.11f, 0.10f);
+	const bool assets = example::AssetsAvailable();
+	if (assets) HRL_SetSkySphereTexture(g.scene, example::LoadTexture("hdri/photo_studio_loft_hall.hdr"));
 	HRL_SetEnvironmentMappingEnabled(g.scene, HRL_TRUE);
+	HRL_SetAmbientOcclusionEnabled(g.scene, HRL_TRUE);
+	HRL_Vulkan_SetAntiAliasing(HRL_VULKAN_AA_TAA);
+	HRL_MaterialSetInt(g.post, "toneMapper", 1); // AgX
 
 	g.sun = HRL_CreateLight(g.scene, HRL_DIRECTIONAL_LIGHT);
 	HRL_SetLightColor(g.sun, 1.0f, 0.95f, 0.86f);
@@ -709,20 +810,16 @@ bool StartHrl(int width, int height)
 	g.shapes[kPlane] = MakePlane();
 
 	// Ground: not listed, cannot be selected.
-	const HRL_id floorMaterial = HRL_CreateMaterial(HRL_MESH_3D_SHADER);
-	HRL_MaterialSetVec3(floorMaterial, "TintColor", 0.36f, 0.37f, 0.40f);
-	HRL_MaterialSetInt(floorMaterial, "RoughnessUseValue", 1);
-	HRL_MaterialSetFloat(floorMaterial, "RoughnessValue", 0.6f);
-	HRL_MaterialSetInt(floorMaterial, "MetallicUseValue", 1);
-	HRL_MaterialSetFloat(floorMaterial, "MetallicValue", 0.f);
-	const MeshData& box = g.shapes[kCube];
-	g.floor = HRL_CreateMesh3D(g.scene, box.vertices.data(), box.vertices.size(), box.indices.data(), box.indices.size());
-	HRL_SetMeshMaterial(g.floor, floorMaterial);
-	HRL_SetMeshScale(g.floor, 80.f, 0.5f, 80.f);
-	HRL_SetMeshLocation(g.floor, 0.f, -0.25f, 0.f);
+	const HRL_id floorMaterial = assets ? example::TextureMaterial("herringbone_parquet", 0.5f) : example::ColorMaterial(0.36f, 0.37f, 0.40f, 0.6f);
+	example::MeshData slab; // texture coordinates in metres
+	slab.Box(-40.f, -0.5f, -40.f, 40.f, 0.f, 40.f);
+	g.floor = slab.Create(g.scene, floorMaterial);
 
 	g.hrlReady = true;
 	Rwidget_set_enabled(g.ui.rayTracing, HRL_Vulkan_IsRayTracingSupported());
+	g.syncing = true;
+	Rcheckbox_set_checked(g.ui.rayTracing, HRL_Vulkan_IsRayTracingSupported() ? R_TRUE : R_FALSE);
+	g.syncing = false;
 	ReadEnvironment();
 	BuildDefaultScene();
 	Select(0);
@@ -735,7 +832,7 @@ bool StartHrl(int width, int height)
 int FindObjectByMesh(HRL_id mesh)
 {
 	for (size_t i = 0; i < g.objects.size(); ++i)
-		if (g.objects[i].mesh == mesh) return (int)i;
+		if (std::count(g.objects[i].meshes.begin(), g.objects[i].meshes.end(), mesh)) return (int)i;
 	return -1;
 }
 
@@ -852,9 +949,11 @@ void DrawSelection()
 	{
 		HRL_DrawDebugSegment(g.scene, a.x, a.y, a.z, b.x, b.y, b.z, r, gr, bl);
 	};
-	const float h = 0.52f, y0 = o.shape == kPlane ? -0.01f : -h, y1 = o.shape == kPlane ? 0.01f : h;
+	Vec3 lo{-0.52f, o.shape == kPlane ? -0.01f : -0.52f, -0.52f}, hi{0.52f, o.shape == kPlane ? 0.01f : 0.52f, 0.52f};
+	if (IsModel(o.shape))
+		if (const LoadedModel* m = GetModel(o.shape)) { lo = m->lo; hi = m->hi; }
 	Vec3 c[8];
-	for (int i = 0; i < 8; ++i) c[i] = toWorld({(i & 1) ? h : -h, (i & 2) ? y1 : y0, (i & 4) ? h : -h});
+	for (int i = 0; i < 8; ++i) c[i] = toWorld({(i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z});
 	const int edges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
 	for (const auto& e : edges) line(c[e[0]], c[e[1]], 1.f, 0.6f, 0.1f);
 	const Vec3 origin = toWorld({});
@@ -929,6 +1028,8 @@ void OnFrame(double dt, void*)
 // Stops HRL while the child window of the viewport still exists.
 void StopHrl()
 {
+	for (LoadedModel& m : g.models)
+		if (m.gltf) { HRL_FreeGLTF(m.gltf); m = LoadedModel{}; }
 	if (g.hrlReady) HRL_Shutdown();
 	g.hrlReady = false;
 	g.hrlFailed = true; // no more frames
@@ -949,6 +1050,7 @@ void OnAction(Rid, const char* action, void*)
 	else if (a == "add.cylinder") AddShape(kCylinder);
 	else if (a == "add.cone") AddShape(kCone);
 	else if (a == "add.plane") AddShape(kPlane);
+	else if (a.rfind("model.", 0) == 0) AddShape(kShapeCount + std::clamp(std::atoi(a.c_str() + 6), 0, (int)kModelCount - 1));
 	else if (a == "object.duplicate") DuplicateSelected();
 	else if (a == "object.delete") DeleteSelected();
 	else if (a == "object.focus") FocusSelected();

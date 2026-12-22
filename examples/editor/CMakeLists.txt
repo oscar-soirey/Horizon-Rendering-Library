@@ -23,6 +23,7 @@ endif()
 add_executable(hrl_editor main.cpp native_surface.cpp native_surface.h)
 # Vulkan::Vulkan: the example creates the VkSurfaceKHR of the viewport itself.
 target_link_libraries(hrl_editor PRIVATE hrldll raven::raven Vulkan::Vulkan)
+target_compile_definitions(hrl_editor PRIVATE HRL_EXAMPLE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/../assets")
 if(UNIX)
     find_package(X11 REQUIRED)
     target_include_directories(hrl_editor PRIVATE ${X11_INCLUDE_DIR})
