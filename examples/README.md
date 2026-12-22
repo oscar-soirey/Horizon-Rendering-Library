@@ -47,7 +47,10 @@ writes `out_scene.png` and `out_ui.ppm`, checks the picking and exits.
 `hrl_vulkan_pbr` and `hrl_vulkan_nature` use models, textures and skies of
 [Poly Haven](https://polyhaven.com) (CC0, about 170 MB). CMake downloads them once into
 `examples/assets`; by hand: `python examples/fetch_assets.py`. To skip it:
-`-DHRL_EXAMPLES_FETCH_ASSETS=OFF`. `tools/update_asset_manifest.py` changes the selection.
+`-DHRL_EXAMPLES_FETCH_ASSETS=OFF`. The programs look for the folder `assets` next to the executable,
+in the folders above it (`assets` or `examples/assets`), in the working directory, then in the
+sources they were built from; the environment variable `HRL_EXAMPLE_ASSETS` chooses another folder.
+The Windows archive of the Build workflow contains it. `tools/update_asset_manifest.py` changes the selection.
 
 `--bench` prints the mean time of a frame, `--camera X Y Z PITCH YAW` sets the viewpoint.
 
