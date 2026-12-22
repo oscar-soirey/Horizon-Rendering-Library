@@ -1,10 +1,10 @@
 {
- "version": "0.8",
+ "version": "0.9",
  "constants": [
   {
    "name": "HRL_API_VERSION",
    "kind": "string",
-   "value": "0.8",
+   "value": "0.9",
    "type": null,
    "doc": ""
   },
@@ -177,6 +177,76 @@
    "doc": ""
   },
   {
+   "name": "HRL_MATERIAL_PARAM_TRANSLUCENT",
+   "kind": "string",
+   "value": "Translucent",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_PACKED_ORM",
+   "kind": "string",
+   "value": "PackedORM",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_ROUGHNESS_FACTOR",
+   "kind": "string",
+   "value": "RoughnessFactor",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_METALLIC_FACTOR",
+   "kind": "string",
+   "value": "MetallicFactor",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_NORMAL_STRENGTH",
+   "kind": "string",
+   "value": "NormalStrength",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_UV_SCALE",
+   "kind": "string",
+   "value": "UVScale",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_CLEAR_COAT",
+   "kind": "string",
+   "value": "ClearCoat",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_CLEAR_COAT_ROUGHNESS",
+   "kind": "string",
+   "value": "ClearCoatRoughness",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_MATERIAL_PARAM_TRANSMISSION",
+   "kind": "string",
+   "value": "Transmission",
+   "type": null,
+   "doc": ""
+  },
+  {
+   "name": "HRL_SCENE_COLOR_TARGET",
+   "kind": "uint",
+   "value": 4294967279,
+   "type": null,
+   "doc": ""
+  },
+  {
    "name": "HRL_MOUSE_BUTTON_LEFT",
    "kind": "int",
    "value": 0,
@@ -330,12 +400,12 @@
   },
   {
    "name": "HRL_E_APIs",
-   "doc": "Material parameter: back-face culling is enabled by default; set to HRL_TRUE for a two-sided material.",
+   "doc": "Rendering backends.\n\nHRL_VULKAN is the primary backend: a native Vulkan 1.3 renderer where every\nnew rendering feature is developed.\n\nHRL_OPENGL_33 is DEPRECATED. It keeps working for existing projects but is\nfrozen: no new feature, no parity with Vulkan, fixes for stability only.\nHRL_OPENGL_ES_30 is a legacy mobile renderer in the same situation.",
    "values": [
     {
      "name": "HRL_OPENGL_33",
      "value": 1,
-     "doc": ""
+     "doc": "@deprecated Frozen legacy backend, use HRL_VULKAN."
     },
     {
      "name": "HRL_OPENGL_45",
@@ -428,6 +498,16 @@
      "name": "HRL_3D_SKELETAL_MESH",
      "value": 36,
      "doc": ""
+    },
+    {
+     "name": "HRL_LANDSCAPE",
+     "value": 37,
+     "doc": ""
+    },
+    {
+     "name": "HRL_FOLIAGE",
+     "value": 38,
+     "doc": ""
     }
    ]
   },
@@ -501,7 +581,7 @@
   },
   {
    "name": "HRL_EGlobalIlluminationMethod",
-   "doc": "Global illumination methods (indirect diffuse light).\n\nOpenGL 3.3 and Vulkan implement every method (they run the same renderer):\n  - HRL_GI_SSGI         screen space : rays against the depth buffer, light of\n                        the visible image only. Cheapest, no world data.\n  - HRL_GI_VCT          voxel cone tracing in a 64^3 voxel volume of the scene.\n  - HRL_GI_LPV          light propagation volume (32^3, spherical harmonics).\n  - HRL_GI_DDGI         dynamic diffuse GI : grid of irradiance probes updated\n                        every frame by ray tracing, with visibility (no leaks\n                        through walls) and multiple bounces.\n  - HRL_GI_PATH_TRACING multi bounce path tracing, accumulated while the camera\n                        and the scene do not move (reference quality).\n  - HRL_GI_RAY_TRACING  one ray traced bounce per pixel and per frame with\n                        temporal accumulation and denoising (real time).\n\nThe world space methods (all except SSGI) use the static 3D meshes (LOD 0)\nand the landscapes of the scene. Ray tracing runs in shaders on a BVH, so no\nray tracing hardware is required. Changing meshes or lights updates the GI\nautomatically.",
+   "doc": "Global illumination methods (indirect diffuse light).\n\nImplemented by the deprecated OpenGL 3.3 backend only. The Vulkan backend\nreports them as unsupported until its hardware ray traced GI is available:\n  - HRL_GI_SSGI         screen space : rays against the depth buffer, light of\n                        the visible image only. Cheapest, no world data.\n  - HRL_GI_VCT          voxel cone tracing in a 64^3 voxel volume of the scene.\n  - HRL_GI_LPV          light propagation volume (32^3, spherical harmonics).\n  - HRL_GI_DDGI         dynamic diffuse GI : grid of irradiance probes updated\n                        every frame by ray tracing, with visibility (no leaks\n                        through walls) and multiple bounces.\n  - HRL_GI_PATH_TRACING multi bounce path tracing, accumulated while the camera\n                        and the scene do not move (reference quality).\n  - HRL_GI_RAY_TRACING  one ray traced bounce per pixel and per frame with\n                        temporal accumulation and denoising (real time).\n\nThe world space methods (all except SSGI) use the static 3D meshes (LOD 0)\nand the landscapes of the scene. Ray tracing runs in shaders on a BVH, so no\nray tracing hardware is required. Changing meshes or lights updates the GI\nautomatically.",
    "values": [
     {
      "name": "HRL_GI_NONE",
@@ -706,8 +786,117 @@
    ]
   },
   {
+   "name": "HRL_ERenderTargetFormat",
+   "doc": "Pixel format of a render target (HRL_CreateRenderTarget).",
+   "values": [
+    {
+     "name": "HRL_RENDER_TARGET_RGBA16F",
+     "value": 0,
+     "doc": ""
+    },
+    {
+     "name": "HRL_RENDER_TARGET_RGBA32F",
+     "value": 1,
+     "doc": "< 4 x 16 bit float (default: colour, light, density)"
+    },
+    {
+     "name": "HRL_RENDER_TARGET_RG16F",
+     "value": 2,
+     "doc": "< 4 x 32 bit float"
+    },
+    {
+     "name": "HRL_RENDER_TARGET_R16F",
+     "value": 3,
+     "doc": "< 2 x 16 bit float"
+    },
+    {
+     "name": "HRL_RENDER_TARGET_R32F",
+     "value": 4,
+     "doc": "< 1 x 16 bit float"
+    },
+    {
+     "name": "HRL_RENDER_TARGET_RGBA8",
+     "value": 5,
+     "doc": "< 1 x 32 bit float"
+    }
+   ]
+  },
+  {
+   "name": "HRL_ERenderStage",
+   "doc": "Where a render pass runs in the frame of its viewport (HRL_CreateRenderPass).",
+   "values": [
+    {
+     "name": "HRL_STAGE_BEFORE_OPAQUE",
+     "value": 0,
+     "doc": "After the shadow maps, before any surface: lights and shadows are ready, no depth yet\n (participating media, light volumes, anything the surfaces read)."
+    },
+    {
+     "name": "HRL_STAGE_AFTER_OPAQUE",
+     "value": 1,
+     "doc": "After the opaque surfaces and the sky, before the translucent ones: the depth is final\n (volumes ray marched against the depth, composited under the translucent surfaces)."
+    },
+    {
+     "name": "HRL_STAGE_AFTER_TRANSLUCENT",
+     "value": 2,
+     "doc": "After the translucent surfaces and particles, before the anti-aliasing."
+    },
+    {
+     "name": "HRL_STAGE_BEFORE_TONEMAP",
+     "value": 3,
+     "doc": "After the anti-aliasing, the screen space effects and the post-processes: the HDR image\n just before bloom and tone mapping (lens, grading)."
+    }
+   ]
+  },
+  {
+   "name": "HRL_ERenderPassAccess",
+   "doc": "How a render pass uses a render target (HRL_SetRenderPassTarget).",
+   "values": [
+    {
+     "name": "HRL_PASS_READ",
+     "value": 0,
+     "doc": ""
+    },
+    {
+     "name": "HRL_PASS_WRITE",
+     "value": 1,
+     "doc": "< sampled (texture()), the content written earlier this frame"
+    },
+    {
+     "name": "HRL_PASS_READ_PREVIOUS",
+     "value": 2,
+     "doc": "< storage image (imageLoad / imageStore), compute passes"
+    }
+   ]
+  },
+  {
+   "name": "HRL_EPassBlend",
+   "doc": "Blending of an output of a fullscreen render pass (HRL_SetRenderPassOutput).",
+   "values": [
+    {
+     "name": "HRL_PASS_BLEND_NONE",
+     "value": 0,
+     "doc": ""
+    },
+    {
+     "name": "HRL_PASS_BLEND_ALPHA",
+     "value": 1,
+     "doc": "< replaces the target"
+    },
+    {
+     "name": "HRL_PASS_BLEND_ADDITIVE",
+     "value": 2,
+     "doc": "< target * (1 - a) + rgb * a"
+    },
+    {
+     "name": "HRL_PASS_BLEND_PREMULTIPLIED",
+     "value": 3,
+     "doc": "< target + rgb"
+    }
+   ]
+  },
+  {
    "name": "HRL_EFogType",
-   "doc": "",
+   "doc": "Output of a fullscreen render pass that is the HDR image of the scene.",
    "values": [
     {
      "name": "HRL_FOG_LINEAR",
@@ -1092,6 +1281,27 @@
     {
      "name": "HRL_FBX_MATERIAL_TEXTURE_SLOT_COUNT",
      "value": 6,
+     "doc": ""
+    }
+   ]
+  },
+  {
+   "name": "HRL_EVulkanAntiAliasing",
+   "doc": "Anti-aliasing of the scenes (MSAA is not available with Vulkan):\n- HRL_VULKAN_AA_NONE : none.\n- HRL_VULKAN_AA_FXAA : fast post-process filter on the final image (default).\n- HRL_VULKAN_AA_TAA  : temporal anti-aliasing: the camera is jittered by a\n  sub-pixel offset every frame and the frames are accumulated, reprojected\n  with the depth. Best quality on still and slowly moving views; fast moving\n  objects may leave a short trail.\nMay be called at any time, before initialization included. HRL_SetAntialiasingMode\nmaps to it: 0 or 1 sample gives NONE, more gives TAA.",
+   "values": [
+    {
+     "name": "HRL_VULKAN_AA_NONE",
+     "value": 0,
+     "doc": ""
+    },
+    {
+     "name": "HRL_VULKAN_AA_FXAA",
+     "value": 1,
+     "doc": ""
+    },
+    {
+     "name": "HRL_VULKAN_AA_TAA",
+     "value": 2,
      "doc": ""
     }
    ]
@@ -1497,6 +1707,222 @@
    ]
   },
   {
+   "name": "HRL_FoliageInstance",
+   "opaque": false,
+   "doc": "",
+   "fields": [
+    {
+     "name": "position",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": "3"
+    },
+    {
+     "name": "rotation",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": "3"
+    },
+    {
+     "name": "scale",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    }
+   ]
+  },
+  {
+   "name": "HRL_FoliageScatter",
+   "opaque": false,
+   "doc": "",
+   "fields": [
+    {
+     "name": "density",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "min_scale",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "max_scale",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "min_slope",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "max_slope",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "min_height",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "max_height",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "align_to_normal",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "min_spacing",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "sink",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "random_tilt",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "seed",
+     "type": {
+      "base": "unsigned int",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    }
+   ]
+  },
+  {
+   "name": "HRL_GLTFModel",
+   "opaque": true,
+   "doc": "Geometry of a model loaded by HRL_LoadGLTF.",
+   "fields": []
+  },
+  {
+   "name": "HRL_GLTFPrimitive",
+   "opaque": false,
+   "doc": "One mesh of a model with its material. The pointers are valid until HRL_FreeGLTF().",
+   "fields": [
+    {
+     "name": "name",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     },
+     "array": null
+    },
+    {
+     "name": "vertices",
+     "type": {
+      "base": "HRL_Vertex3D",
+      "pointers": 1,
+      "const": true
+     },
+     "array": null
+    },
+    {
+     "name": "vertex_count",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "indices",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 1,
+      "const": true
+     },
+     "array": null
+    },
+    {
+     "name": "index_count",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "material",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    }
+   ]
+  },
+  {
    "name": "HRL_FBXResources",
    "opaque": true,
    "doc": "Opaque handle owning a decoded FBX resource scene.",
@@ -1630,6 +2056,180 @@
       "const": false
      },
      "array": "HRL_FBX_MATERIAL_TEXTURE_SLOT_COUNT"
+    }
+   ]
+  },
+  {
+   "name": "HRL_VulkanRenderSettings",
+   "opaque": false,
+   "doc": "Lighting quality of the Vulkan renderer. Read the current values with\nHRL_Vulkan_GetRenderSettings(), change some, then set them back. They apply to\nevery scene from the next frame.",
+   "fields": [
+    {
+     "name": "ambient_occlusion",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "ambient_occlusion_radius",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "ambient_occlusion_intensity",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "soft_shadows",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "reflections",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "reflection_max_roughness",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "gi_bounces",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    }
+   ]
+  },
+  {
+   "name": "HRL_VulkanFoliageStats",
+   "opaque": false,
+   "doc": "Instances of a foliage kind drawn by the first camera (read back from the GPU, 2 frames late).",
+   "fields": [
+    {
+     "name": "lod_instances",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": "3"
+    },
+    {
+     "name": "impostor_instances",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    }
+   ]
+  },
+  {
+   "name": "HRL_VulkanSceneStats",
+   "opaque": false,
+   "doc": "Counters of the last rendered frame of a scene (diagnostics, profiling).",
+   "fields": [
+    {
+     "name": "instance_count",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "material_count",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "drawn_instance_count",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "render_pass_count",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "scene_rebuilds",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "transform_updates",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "material_updates",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
+    },
+    {
+     "name": "skinned_mesh_count",
+     "type": {
+      "base": "uint32_t",
+      "pointers": 0,
+      "const": false
+     },
+     "array": null
     }
    ]
   }
@@ -2245,7 +2845,7 @@
   {
    "name": "HRL_CreateLandscape",
    "header": "hrl.h",
-   "doc": "@brief Creates a heightmap-driven landscape in a scene.\n\nThe heightmap is sampled from its red channel in [0..1]. Geometry is\ngenerated lazily by the OpenGL renderer as a regular grid.",
+   "doc": "@brief Creates a landscape from a heightmap texture (red channel, 0..1,\nmultiplied by HRL_SetLandscapeHeight, default 20).\n8-bit textures give visible steps: prefer HRL_CreateLandscapeFromHeights.",
    "return": {
     "base": "HRL_id",
     "pointers": 0,
@@ -2265,6 +2865,329 @@
      "name": "_heightmap",
      "type": {
       "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateLandscapeFromHeights",
+   "header": "hrl.h",
+   "doc": "@brief Creates a landscape from float heights (Vulkan): `_width` x `_depth`\nvalues, row by row (+X along a row, +Z from row to row). The heights are\nlocal units: the height multiplier of such a landscape is 1. Copied by HRL.",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_sceneid",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_heights",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_depth",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetLandscapeHeights",
+   "header": "hrl.h",
+   "doc": "@brief Replaces every height (the sample count may change).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_heights",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_depth",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_UpdateLandscapeHeights",
+   "header": "hrl.h",
+   "doc": "@brief Replaces the heights of an area (sculpting): `_width` x `_depth`\nvalues starting at sample (`_x`, `_z`). Only this area is sent to the GPU.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_depth",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_heights",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetLandscapeHeightsSize",
+   "header": "hrl.h",
+   "doc": "@brief Number of height samples along X and Z.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "_depth",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetLandscapeHeightAt",
+   "header": "hrl.h",
+   "doc": "@brief World height of the landscape surface at a world (x, z).\nReturns HRL_FALSE outside the landscape. Position, yaw and scale are\ntaken into account; pitch and roll are not.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_y",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetLandscapeNormalAt",
+   "header": "hrl.h",
+   "doc": "@brief World normal of the landscape surface at a world (x, z); HRL_FALSE outside.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_nx",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "_ny",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "_nz",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetLandscapeLODDistance",
+   "header": "hrl.h",
+   "doc": "@brief Distance from the camera drawn with every height sample (Vulkan);\neach next level of detail covers twice the distance. 0 (default) chooses\nit from the size of the landscape.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_distance",
+     "type": {
+      "base": "float",
       "pointers": 0,
       "const": false
      }
@@ -2647,6 +3570,998 @@
    ]
   },
   {
+   "name": "HRL_DefaultFoliageScatter",
+   "header": "hrl.h",
+   "doc": "@brief Default placement: 0.05 per square unit, scale 0.8..1.2, slopes up to 35 degrees, upright.",
+   "return": {
+    "base": "HRL_FoliageScatter",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_CreateFoliage",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_sceneid",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_DeleteFoliage",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_IsValidFoliage",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_AddFoliageMesh",
+   "header": "hrl.h",
+   "doc": "@brief Adds a part (geometry + material) to a foliage. Its levels of detail\nare generated. Returns the index of the part, or -1.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_vertices",
+     "type": {
+      "base": "HRL_Vertex3D",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_vertexCount",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_indices",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_indexCount",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_material",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageMaterial",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_part",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_material",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_AddFoliageInstances",
+   "header": "hrl.h",
+   "doc": "@brief Adds instances at given places. Returns the number added.",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_instances",
+     "type": {
+      "base": "HRL_FoliageInstance",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_count",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_ScatterFoliage",
+   "header": "hrl.h",
+   "doc": "@brief Covers a landscape or a 3D mesh (`_target`) with instances.\nReturns the number added.",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_scatter",
+     "type": {
+      "base": "HRL_FoliageScatter",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_PaintFoliage",
+   "header": "hrl.h",
+   "doc": "@brief Adds instances on `_target` inside a circle (brush). Returns the number added.",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_radius",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_scatter",
+     "type": {
+      "base": "HRL_FoliageScatter",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_EraseFoliage",
+   "header": "hrl.h",
+   "doc": "@brief Removes the instances inside a circle (X, Z). Returns the number removed.",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_radius",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_ClearFoliage",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetFoliageInstanceCount",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetFoliageInstances",
+   "header": "hrl.h",
+   "doc": "@brief Copies up to `_max` instances (to save them). Returns the number copied.",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_out",
+     "type": {
+      "base": "HRL_FoliageInstance",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "_max",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageDrawDistance",
+   "header": "hrl.h",
+   "doc": "@brief Instances are drawn up to this distance and fade out before it (default 250).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_distance",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageLODDistance",
+   "header": "hrl.h",
+   "doc": "@brief Distance where LOD 0 ends; each next LOD lasts twice as long. 0 (default) : from the size.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_distance",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageImpostorDistance",
+   "header": "hrl.h",
+   "doc": "@brief Beyond this distance instances are impostors (camera facing images). 0 (default) : never.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_distance",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageCastShadows",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_cast",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageWindResponse",
+   "header": "hrl.h",
+   "doc": "@brief How much the wind bends this foliage: 0 rigid (rocks), 1 default, more for grass-like plants.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_response",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetWind",
+   "header": "hrl.h",
+   "doc": "@brief Wind of a scene, for foliage and grass. `_dirX`, `_dirZ` : direction\n(normalized by HRL), `_strength` : 0 calm .. 1 strong, `_gustiness` : 0..1.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_sceneid",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_dirX",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_dirZ",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_strength",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_gustiness",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetFoliageInteractor",
+   "header": "hrl.h",
+   "doc": "@brief Sphere that bends grass and foliage away (a character, a vehicle).\n16 slots per scene; a radius of 0 frees the slot.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_sceneid",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_slot",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_y",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_radius",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateGrass",
+   "header": "hrl.h",
+   "doc": "@brief Grass growing on a landscape (Vulkan).",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_landscape",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_DeleteGrass",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassDensity",
+   "header": "hrl.h",
+   "doc": "@brief Blades per square unit near the camera (default 40).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_density",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassBladeSize",
+   "header": "hrl.h",
+   "doc": "@brief Blade height, width and random height variation (share of the height, default 0.6, 0.05, 0.5).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_height",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_variation",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassColors",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_baseR",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_baseG",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_baseB",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_tipR",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_tipG",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_tipB",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassDistance",
+   "header": "hrl.h",
+   "doc": "@brief Grass is drawn up to this distance (default 60), with fewer blades far away.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_distance",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassMaxSlope",
+   "header": "hrl.h",
+   "doc": "@brief No grass on slopes steeper than this (degrees, default 40).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_degrees",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassMask",
+   "header": "hrl.h",
+   "doc": "@brief Density over the landscape (red channel of a texture covering it); HRL_INVALID_ID : everywhere.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_texture",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetGrassCastShadows",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_grass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_cast",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
    "name": "HRL_CreateSkeletalMesh",
    "header": "hrl.h",
    "doc": "Creates a skeletal mesh from CPU-side data returned by the FBX importer.\nHRL copies the data and the caller may free the source structure afterwards.",
@@ -2678,7 +4593,7 @@
   {
    "name": "HRL_GetVertex3DFromFBX",
    "header": "hrl.h",
-   "doc": "@brief Converts an FBX mesh scene to a flat HRL_Vertex3D array.\n\nThe FBX file is decoded internally by HRL and the resulting geometry is\nreturned as non-indexed triangles. Node transforms are baked into the\nreturned vertex positions and tangent space. The returned buffer must be\nreleased with HRL_FreeVertex3DFromFBX.\n\nHRL does not expose ufbx types through this API. The FBX implementation is\nan internal dependency of hrl.cpp.\n\n@param _data          Pointer to the complete FBX data in memory.\n@param _bufferSize    Size of the FBX data buffer in bytes.\n@param _vertexCount   Receives the number of returned vertices.\n@return Newly allocated HRL_Vertex3D array, or NULL on failure.",
+   "doc": "@brief Converts an FBX mesh scene to a flat HRL_Vertex3D array.\n\nThe FBX file is decoded internally by HRL and the resulting geometry is\nreturned as non-indexed triangles. Node transforms are baked into the\nreturned vertex positions and tangent space. The returned buffer must be\nreleased with HRL_FreeVertex3DFromFBX.\n\nHRL does not expose ufbx types through this API. The FBX implementation is\nan internal dependency of the HRL frontend.\n\n@param _data          Pointer to the complete FBX data in memory.\n@param _bufferSize    Size of the FBX data buffer in bytes.\n@param _vertexCount   Receives the number of returned vertices.\n@return Newly allocated HRL_Vertex3D array, or NULL on failure.",
    "return": {
     "base": "HRL_Vertex3D",
     "pointers": 1,
@@ -2736,7 +4651,7 @@
   {
    "name": "HRL_GetSkeletalMeshFromFBX",
    "header": "hrl.h",
-   "doc": "@brief Converts the first skinned FBX mesh in an in-memory FBX buffer.\n\nufbx is an internal dependency of hrl.cpp. Geometry, bones, weights and\nbaked animation samples are copied into an HRL-owned CPU data structure.\nNo file path is accepted by this API.",
+   "doc": "@brief Converts the first skinned FBX mesh in an in-memory FBX buffer.\n\nufbx is an internal dependency of the HRL frontend. Geometry, bones, weights and\nbaked animation samples are copied into an HRL-owned CPU data structure.\nNo file path is accepted by this API.",
    "return": {
     "base": "HRL_SkeletalMeshData",
     "pointers": 1,
@@ -2778,6 +4693,188 @@
      "type": {
       "base": "HRL_SkeletalMeshData",
       "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_LoadGLTF",
+   "header": "hrl.h",
+   "doc": "@brief Loads a .gltf (with its buffers and images) or .glb file. NULL on failure.",
+   "return": {
+    "base": "HRL_GLTFModel",
+    "pointers": 1,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_path",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_FreeGLTF",
+   "header": "hrl.h",
+   "doc": "@brief Frees the geometry. The materials and textures live until deleted or HRL_Shutdown().",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_model",
+     "type": {
+      "base": "HRL_GLTFModel",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetGLTFPrimitiveCount",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_model",
+     "type": {
+      "base": "HRL_GLTFModel",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetGLTFPrimitive",
+   "header": "hrl.h",
+   "doc": "@brief Geometry and material of a primitive, e.g. for HRL_AddFoliageMesh().",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_model",
+     "type": {
+      "base": "HRL_GLTFModel",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_index",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_primitive",
+     "type": {
+      "base": "HRL_GLTFPrimitive",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_GetGLTFBounds",
+   "header": "hrl.h",
+   "doc": "@brief Bounding box of the model (two arrays of 3 floats).",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_model",
+     "type": {
+      "base": "HRL_GLTFModel",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_min",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "_max",
+     "type": {
+      "base": "float",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateMeshesFromGLTF",
+   "header": "hrl.h",
+   "doc": "@brief Creates one mesh per primitive in a scene.\n@param _meshes   Receives up to _capacity mesh ids, may be NULL.\n@return Number of meshes created.",
+   "return": {
+    "base": "size_t",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_model",
+     "type": {
+      "base": "HRL_GLTFModel",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_sceneid",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_meshes",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "_capacity",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
       "const": false
      }
     }
@@ -4780,6 +6877,35 @@
    ]
   },
   {
+   "name": "HRL_SetLightSize",
+   "header": "hrl.h",
+   "doc": "@brief Sets the size of the light source: larger sources cast softer shadows\n       and give wider highlights (Vulkan).\n@param _size Directional light: angular diameter in degrees (default 0.53, the sun).\n             Point and spot lights: radius in world units (default 0.05). 0: hard shadows.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_lightid",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_size",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
    "name": "HRL_SetLightShadowStrength",
    "header": "hrl.h",
    "doc": "@brief Controls how dark a cast shadow is for this light.\n@param _strength Value in [0..1]. 0 keeps the surface fully lit,\n                 1 applies the full shadow term.",
@@ -4918,6 +7044,43 @@
      "name": "_bufferSize",
      "type": {
       "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateTextureFromPixels",
+   "header": "hrl.h",
+   "doc": "@brief Creates a texture from RGBA8 pixels (`_width` x `_height`, rows top to bottom). Copied by HRL.",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_rgba",
+     "type": {
+      "base": "unsigned char",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_height",
+     "type": {
+      "base": "int",
       "pointers": 0,
       "const": false
      }
@@ -7030,7 +9193,7 @@
   {
    "name": "HRL_CreatePostProcess",
    "header": "hrl.h",
-   "doc": "@brief Attaches a post-process pass to a viewport using a custom material.\nPasses are applied in creation order after the scene is rendered.\n@param _matid Material containing the full-screen shader to apply.\n@return HRL_id of the new post-process object, or HRL_INVALID_ID on failure.",
+   "doc": "@brief Attaches a post-process pass to a viewport using a custom material.\nPasses are applied in creation order after the scene is rendered.\n@param _matid Material containing the full-screen shader to apply.\n@return HRL_id of the new post-process object, or HRL_INVALID_ID on failure.\n\nCustom post-process shaders (OpenGL 3.30 style, `in vec2 uv`, origin\nbottom-left) always receive uScene, uDepth (OpenGL depth, 1 = sky),\nuNormal (world normals), uScreenSize and uTime. On Vulkan they also\nreceive, when they declare the uniform and the material does not set it:\n  mat4 uView, uProjection, uViewProjection, uInvView, uInvProjection,\n       uInvViewProjection (OpenGL conventions, world = uInvViewProjection * vec4(uv*2-1, depth*2-1, 1));\n  vec3 uCameraPos, uCameraForward;\n  vec2 uNearFar, uViewportOrigin, uViewportSize (0..1 of the image);\n  vec3 uSunDirection (direction the first directional light travels),\n       uSunColor (colour * intensity, 0 without directional light),\n       uSunScreen (uv of the sun, z = 1 when it is in front of the camera).\nCustom passes run on the HDR image, before bloom and tone mapping.",
    "return": {
     "base": "HRL_id",
     "pointers": 0,
@@ -7100,6 +9263,706 @@
      "name": "_id",
      "type": {
       "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateComputeShader",
+   "header": "hrl.h",
+   "doc": "@brief Compiles a compute render pass shader (`layout(local_size_x = ...) in;` and main()).",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_source",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_size",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateFullscreenShader",
+   "header": "hrl.h",
+   "doc": "@brief Compiles a fullscreen render pass shader: a fragment main() with `in vec2 vUV`\n (0..1 over the viewport, origin top-left) and `layout(location = i) out vec4` outputs.",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_source",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_size",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateRenderTarget",
+   "header": "hrl.h",
+   "doc": "@brief Creates a render target of a fixed size. _depth > 1 makes a 3D target.\n@return The new target, or HRL_INVALID_ID.",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_scene",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_format",
+     "type": {
+      "base": "HRL_ERenderTargetFormat",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_width",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_height",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_depth",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateViewportRenderTarget",
+   "header": "hrl.h",
+   "doc": "@brief Creates a render target whose width and height follow each viewport (times _scale,\n0.5 : half resolution). _depth > 1 makes a 3D target (froxel volumes).",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_scene",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_format",
+     "type": {
+      "base": "HRL_ERenderTargetFormat",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_scale",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_depth",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_DeleteRenderTarget",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_IsValidRenderTarget",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderTargetHistory",
+   "header": "hrl.h",
+   "doc": "@brief Keeps the content of the previous frame (HRL_PASS_READ_PREVIOUS): temporal accumulation.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_enable",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_ResetRenderTargetHistory",
+   "header": "hrl.h",
+   "doc": "@brief The next frame has no valid history (camera cut): hrlPass.frame.w is 0 for it.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderTargetLinearFilter",
+   "header": "hrl.h",
+   "doc": "@brief Sampling filter: HRL_TRUE (default) linear, HRL_FALSE nearest.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_linear",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_CreateRenderPass",
+   "header": "hrl.h",
+   "doc": "@brief Adds a render pass to a viewport.\n@param _material A material whose shader comes from HRL_CreateComputeShader or\n                 HRL_CreateFullscreenShader; its parameters are the uniforms of the shader.\n@param _priority Order of the passes of a stage (lowest first, then creation order).",
+   "return": {
+    "base": "HRL_id",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_viewport",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_stage",
+     "type": {
+      "base": "HRL_ERenderStage",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_priority",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_material",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_DeleteRenderPass",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_IsValidRenderPass",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassEnabled",
+   "header": "hrl.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_enable",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassTarget",
+   "header": "hrl.h",
+   "doc": "@brief Binds a render target to a resource the shader declares (HRL_IMAGE* / HRL_TEXTURE*).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_name",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_access",
+     "type": {
+      "base": "HRL_ERenderPassAccess",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassBuffer",
+   "header": "hrl.h",
+   "doc": "@brief Copies data for a HRL_BUFFER(_name) of the shader (uploaded with the next frame).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_name",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_data",
+     "type": {
+      "base": "void",
+      "pointers": 1,
+      "const": true
+     }
+    },
+    {
+     "name": "_size",
+     "type": {
+      "base": "size_t",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassDispatchTarget",
+   "header": "hrl.h",
+   "doc": "@brief Compute passes: one invocation per texel of _target (default: per pixel of the viewport).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassDispatchDivisor",
+   "header": "hrl.h",
+   "doc": "@brief Compute passes: divides the dispatch size per axis (rounded up), e.g. (1, 1, depth) for one\n invocation per column of a 3D target. Default (1, 1, 1).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_y",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassDispatchSize",
+   "header": "hrl.h",
+   "doc": "@brief Compute passes: _x * _y * _z invocations (rounded up to whole work groups).",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_x",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_y",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_z",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetRenderPassOutput",
+   "header": "hrl.h",
+   "doc": "@brief Fullscreen passes: output _index (0..3) goes to _target (a 2D render target, or\nHRL_SCENE_COLOR_TARGET for the HDR image of the viewport), blended with _blend.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_pass",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_index",
+     "type": {
+      "base": "HRL_uint",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_target",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_blend",
+     "type": {
+      "base": "HRL_EPassBlend",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_SetViewportMediaVolume",
+   "header": "hrl.h",
+   "doc": "@brief Participating media seen by every surface of the viewport (opaque, translucent, sky).\n\n_integrated is a 3D render target written by the application's passes before the opaque\nsurfaces: froxels over the view, rgb = light scattered towards the camera between the camera\nand the froxel, a = transmittance. HRL applies it to every lit surface and to the sky:\ncolor * a + rgb. _visibility (optional, HRL_INVALID_ID) is a 3D target of the same mapping\nwhose red channel scales the light of the first directional light (shadows of volumes).\nFroxel mapping (pass.glsl HRL_FroxelUVW / HRL_FroxelWorld): x, y over the viewport, z = (view\ndepth / _maxDistance) ^ (1 / _exponent). HRL_INVALID_ID removes the media.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "_viewport",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_integrated",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_visibility",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_maxDistance",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "_exponent",
+     "type": {
+      "base": "float",
       "pointers": 0,
       "const": false
      }
@@ -8082,7 +10945,7 @@
   {
    "name": "HRL_MaterialSetEmissiveColor",
    "header": "hrl.h",
-   "doc": "@brief Sets the emissive color tint of a material, additively blended with the emissive texture.\n@param matid    ID of the target material.\n@param r,g,b,a  Emissive color and alpha multiplier in [0..1].",
+   "doc": "@brief Sets the emissive color of a material (Vulkan backend; ignored by OpenGL).\nThe emitted light is color * a * emissive texture (HRL_T_EMISSIVE, white when not set).\n@param matid    ID of the target material.\n@param r,g,b    Linear emissive color.\n@param a        Intensity multiplier (may be greater than 1 for HDR emission).",
    "return": {
     "base": "void",
     "pointers": 0,
@@ -16675,6 +19538,333 @@
    },
    "variadic": false,
    "params": []
+  },
+  {
+   "name": "HRL_Vulkan_IsRayTracingSupported",
+   "header": "hrl_vulkan.h",
+   "doc": "Returns HRL_TRUE when the GPU and its driver support hardware ray tracing\n(VK_KHR_acceleration_structure + VK_KHR_ray_query). Valid after\nHRL_InitContext(). The environment variable HRL_VULKAN_NO_RAYTRACING=1\nforces the non ray traced code paths.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_Vulkan_SetRayTracedShadows",
+   "header": "hrl_vulkan.h",
+   "doc": "Selects how the shadows of shadow casting lights are computed.\n\nDisabled (default): cascaded shadow maps for the first shadow casting\ndirectional light and shadow maps for up to 4 spot lights.\nEnabled: every shadow casting light (directional, spot and point) traces a\nshadow ray against the scene acceleration structure. Ignored, with the\nshadow maps kept, when ray tracing is not supported.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "enabled",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetRayTracedShadows",
+   "header": "hrl_vulkan.h",
+   "doc": "Returns HRL_TRUE when ray traced shadows are active.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_Vulkan_SetShadowDistance",
+   "header": "hrl_vulkan.h",
+   "doc": "Distance from the camera, in world units, covered by the cascaded shadow\nmaps (default 150). Shorter distances give sharper shadows.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "distance",
+     "type": {
+      "base": "float",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetRenderSettings",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "settings",
+     "type": {
+      "base": "HRL_VulkanRenderSettings",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_SetRenderSettings",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "settings",
+     "type": {
+      "base": "HRL_VulkanRenderSettings",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetFoliageStats",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "foliage",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "stats",
+     "type": {
+      "base": "HRL_VulkanFoliageStats",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_SetOcclusionCulling",
+   "header": "hrl_vulkan.h",
+   "doc": "Occlusion culling of the 3D meshes, foliage and grass (default on): what is\nhidden behind the meshes visible in the previous frame and the landscapes is\nskipped on the GPU. Disabling it is only useful to measure its effect.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "enabled",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetOcclusionCulling",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_Vulkan_SetAntiAliasing",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "mode",
+     "type": {
+      "base": "HRL_EVulkanAntiAliasing",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetAntiAliasing",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "HRL_EVulkanAntiAliasing",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_Vulkan_SetVSync",
+   "header": "hrl_vulkan.h",
+   "doc": "Vertical synchronisation of the presentation (default on). Off, HRL presents\nas soon as a frame is ready: MAILBOX when the surface offers it (no tearing),\nelse IMMEDIATE. Takes effect at the next frame; no effect off-screen.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "enabled",
+     "type": {
+      "base": "int",
+      "pointers": 0,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetVSync",
+   "header": "hrl_vulkan.h",
+   "doc": "",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_Vulkan_GetDeviceName",
+   "header": "hrl_vulkan.h",
+   "doc": "Name of the GPU selected by HRL, or an empty string before initialization.",
+   "return": {
+    "base": "char",
+    "pointers": 1,
+    "const": true
+   },
+   "variadic": false,
+   "params": []
+  },
+  {
+   "name": "HRL_Vulkan_SetPipelineCachePath",
+   "header": "hrl_vulkan.h",
+   "doc": "File used to keep compiled pipelines between runs. Call before\nHRL_InitContext(): the file is read when it exists and matches the GPU and\ndriver, and (re)written by HRL_Shutdown(). It removes most of the pipeline\ncompilation time of the following runs. NULL or \"\" (default): no file, unless\nthe HRL_VULKAN_PIPELINE_CACHE environment variable names one.",
+   "return": {
+    "base": "void",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "path",
+     "type": {
+      "base": "char",
+      "pointers": 1,
+      "const": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetMemoryUsage",
+   "header": "hrl_vulkan.h",
+   "doc": "GPU memory used by the process and its current budget, in bytes (the amount\nusable before the system has to evict memory; it varies with the other\napplications). Either pointer may be NULL. Returns HRL_FALSE before\ninitialization or with another backend.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "used_bytes",
+     "type": {
+      "base": "uint64_t",
+      "pointers": 1,
+      "const": false
+     }
+    },
+    {
+     "name": "budget_bytes",
+     "type": {
+      "base": "uint64_t",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "HRL_Vulkan_GetSceneStats",
+   "header": "hrl_vulkan.h",
+   "doc": "Fills `stats` for a scene rendered by the Vulkan backend.\nReturns HRL_FALSE (and zeroes) for an unknown scene or another backend.",
+   "return": {
+    "base": "int",
+    "pointers": 0,
+    "const": false
+   },
+   "variadic": false,
+   "params": [
+    {
+     "name": "scene",
+     "type": {
+      "base": "HRL_id",
+      "pointers": 0,
+      "const": false
+     }
+    },
+    {
+     "name": "stats",
+     "type": {
+      "base": "HRL_VulkanSceneStats",
+      "pointers": 1,
+      "const": false
+     }
+    }
+   ]
   }
  ],
  "skipped": []

@@ -459,7 +459,7 @@ def handle_statement(stmt, inner_docs, doc, header, api):
             open_ = bv.index("{")
             close = len(bv) - 1 - bv[::-1].index("}")
             fields = []
-            for decl in split_fields(body[open_ + 1:close]):
+            for decl in split_declarators(split_fields(body[open_ + 1:close])):
                 ctype, fname, array = parse_type_and_name(decl)
                 fields.append(Param(fname, ctype, array))
             api.structs.append(Struct(bv[-1], fields, doc))
@@ -652,7 +652,32 @@ def _array_count_follows(api, params, i):
     return False
 
 
+# Parameter names that are keywords of a target language.
+RESERVED_NAMES = {"pass", "type", "func", "range", "in", "ref", "out", "end", "function", "local", "loop", "match", "lambda", "from"}
+
+
 def clean_name(name):
     """_sceneid -> sceneid"""
-    n = (name or "arg").lstrip("_")
-    return n or "arg"
+    n = (name or "arg").lstrip("_") or "arg"
+    return n + "_" if n in RESERVED_NAMES else n
+
+
+def split_declarators(fields):
+    """`float a, b;` declares two fields of the same type (scalars only)."""
+    out = []
+    for field in fields:
+        values = [v for _, v in field]
+        if "," not in values or "(" in values:
+            out.append(field)
+            continue
+        first = values.index(",")
+        head = first - 1
+        while head > 0 and field[head][1] in ("]", "[") or field[head][0] not in ("ident",):
+            head -= 1
+        base = field[:head]
+        start = head
+        for i in range(head, len(field) + 1):
+            if i == len(field) or field[i][1] == ",":
+                out.append(base + field[start:i])
+                start = i + 1
+    return out
