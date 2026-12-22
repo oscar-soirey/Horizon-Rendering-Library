@@ -88,6 +88,7 @@ changes a value.
 | `vk_effects` | Screen space effects and custom post-processes |
 | `vk_vfx` | Particles |
 | `vk_voxel` | 2D voxel worlds, light of the emissive voxels |
+| `vk_ray_lighting` | Ray traced global illumination and reflections: history, accumulation, filter |
 | `vk_gi` | Global illumination probes |
 | `vulkan_backend` | `HRL_vtable` and the `hrl_vulkan.h` functions |
 
@@ -200,6 +201,7 @@ recorded by `FrameGraph::Execute`.
 per viewport:  cull phase 1 → shadow map × N → forward phase 1 (meshes, landscapes)
                → Hi-Z → cull phase 2 (meshes, foliage, grass) → forward phase 2
                (meshes, foliage, impostors, grass, sky, translucent)
+               → [AO] → [ray traced GI, reflections] → indirect light → [translucent]
                → [screen space displacement]
 [TAA resolve] → [screen space effects, custom post-processes] → [bloom downsample × N → upsample × N]
 → tone mapping → [FXAA] → [debug] → [overlays: gizmos, widgets, texts] → [screenshot] → [present copy]

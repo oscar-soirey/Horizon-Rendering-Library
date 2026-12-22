@@ -1,5 +1,33 @@
 # Changelog
 
+## Photorealistic rendering (Vulkan)
+
+See `docs/PHOTOREALISM.md`.
+
+### Added
+
+- **Ray traced global illumination** (`HRL_GI_RAY_TRACING`, now available on Vulkan) and **reflections**, with hardware ray queries, temporal accumulation and an a-trous filter.
+- **Thin G-buffer** written by the forward passes; the indirect light of the opaque surfaces has its own pass. Motion vectors of the moving objects in the TAA, sharper history.
+- **Ambient occlusion** (GTAO), **soft shadows** following the size of the lights (`HRL_SetLightSize`), with shadow maps and ray traced shadows.
+- `HRL_Vulkan_GetRenderSettings` / `HRL_Vulkan_SetRenderSettings`.
+- **glTF 2.0 import**: `HRL_LoadGLTF`, `HRL_CreateMeshesFromGLTF`, `HRL_GetGLTFPrimitive`.
+- **Materials**: packed occlusion / roughness / metallic textures, factors, clear coat, transmission, UV scale; energy conserving highlights, specular anti-aliasing. HDR textures (`.hdr`).
+- **Post-process**: automatic exposure, AgX and Khronos neutral tone mapping, depth of field.
+- Examples `hrl_vulkan_pbr` (living room) and `hrl_vulkan_nature` (forest) with scanned CC0 models, downloaded by `examples/fetch_assets.py`.
+- GitHub Actions: build and tests on Linux, build on Windows, release archives on `v*` tags.
+
+### Changed
+
+- Levels of detail are generated with meshoptimizer: texture seams are kept. Foliage loses leaves instead of tearing them; detailed plants use 1/4 and 1/16 of their triangles.
+- Ambient occlusion and soft shadows are on by default: existing scenes look slightly different.
+- The device must support 6 colour attachments (every desktop GPU of the supported range does).
+- `hrl_vulkan_pbr` and `hrl_vulkan_nature` use ray tracing by default when available: `--no-rt` disables it (`--rt` is gone). `hrl_vulkan_nature` no longer paints foliage with the mouse.
+
+### Fixed
+
+- Impostors of plants with small leaves were grey.
+- Bindings: parameters named like keywords, fields declared together, image sizes taken for array counts.
+
 ## Programmable render pipeline, Heaven style (Vulkan)
 
 ### Added (Vulkan)

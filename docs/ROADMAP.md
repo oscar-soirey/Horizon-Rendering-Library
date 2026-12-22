@@ -41,13 +41,12 @@ VSync control, point light shadow maps, DDGI probes.
 
 1. **3D**: acceleration structures of skinned meshes (refit), landscape layers
    (splat maps) and holes; voxel worlds in the shadow maps.
-2. **Temporal foundation**: motion vectors (moving objects in the TAA), thin
-   G-buffer written by the forward pass (normals instead of the ones rebuilt
-   from the depth for the effects).
+2. **Temporal foundation**: motion vectors and thin G-buffer: done for rigid
+   objects. Remaining: motion of skinned meshes and foliage, upscaling.
 3. **Lighting scale**: clustered light lists (forward+).
-4. **Ray tracing**: reflections, then diffuse GI with probes traced with
-   hardware rays (the DDGI probes are CPU traced today); SSGI / VCT / LPV are
-   not planned on Vulkan. BLAS compaction and refit for skinned meshes.
+4. **Ray tracing**: reflections and per pixel diffuse GI are done
+   (`PHOTOREALISM.md`). Remaining: GPU timings and presets per class of GPU,
+   refraction; SSGI / VCT / LPV are not planned on Vulkan. BLAS compaction and refit for skinned meshes.
 5. **Frontend**: objects are still owned through raw pointers created and
    deleted by the frontend; the OpenGL backends still read the frontend context.
 6. **GPU driven** (culling, LOD selection, Hi-Z occlusion, draw-indirect-count:

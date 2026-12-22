@@ -10,6 +10,12 @@ HRL is a C/C++ rendering library designed to sit on top of multiple graphics bac
 
 ## Showcase
 
+Rendered by the Vulkan backend, see [docs/PHOTOREALISM.md](docs/PHOTOREALISM.md):
+
+|Ray traced light (`hrl_vulkan_pbr`)|Scanned foliage (`hrl_vulkan_nature`)|
+|-|-|
+|<img src="./docs/assets/screenshots/photoreal_room.jpg" alt="Living room" width="450">|<img src="./docs/assets/screenshots/photoreal_forest.jpg" alt="Forest" width="450">|
+
 A few screenshots showcasing HRL's rendering and debug capabilities:
 
 |Debug shape|Density|Gizmo|
@@ -118,12 +124,12 @@ A few screenshots showcasing HRL's rendering and debug capabilities:
 |Anti-aliasing|✅ FXAA (default), TAA (`HRL_Vulkan_SetAntiAliasing`); no MSAA|✅ MSAA|
 |SSAO, SSR, decals, local / global volumetric fog, clouds, god rays|✅ the OpenGL effect shaders, compiled at run time|✅|
 |Screen space displacement materials|✅|✅|
-|Global illumination|✅ `HRL_GI_DDGI` (probe volume); SSGI, VCT, LPV: OpenGL only|✅ software BVH in shaders|
+|Global illumination|✅ `HRL_GI_RAY_TRACING` (hardware ray tracing, with reflections), `HRL_GI_DDGI` (probe volume); SSGI, VCT, LPV: OpenGL only|✅ software BVH in shaders|
 |Sprites (regions, draw order, picking), widgets, SDF text, on-screen messages, mesh info, gizmos|✅|✅|
 |VFX particles (billboards, stretched, mesh particles, blend modes)|✅|✅|
 |2D voxel worlds (flat / blocky / smooth, type textures, emissive voxels and their light)|✅|✅|
 |VSync control|✅ `HRL_Vulkan_SetVSync`|Application|
-|FBX import, asynchronous loading (CPU side)|✅|✅|
+|FBX import, glTF 2.0 import, asynchronous loading (CPU side)|✅|✅|
 
 ### Global illumination
 
@@ -142,7 +148,7 @@ HRL_SetGlobalIlluminationIntensity(scene, 1.0f); // optional
 |`HRL_GI_RAY_TRACING`|Ray traced bounces per pixel + temporal denoising|Accurate, a bit noisy when moving|
 |`HRL_GI_PATH_TRACING`|Progressive path tracing (6 bounces)|Reference, converges while the camera is still|
 
-With OpenGL 3.3, ray tracing is done in shaders on a BVH of the scene, so no ray tracing hardware is needed; the world space methods use the static 3D meshes and the landscapes, and update automatically when they or the lights change. With Vulkan, `HRL_GI_DDGI` is available: a probe volume traced on the CPU against the static meshes (a few probes per frame until it converges), sampled by every lit surface; `HRL_IsGlobalIlluminationMethodSupported` reports the others as unsupported.
+With OpenGL 3.3, ray tracing is done in shaders on a BVH of the scene, so no ray tracing hardware is needed; the world space methods use the static 3D meshes and the landscapes, and update automatically when they or the lights change. With Vulkan, `HRL_GI_DDGI` is available: a probe volume traced on the CPU against the static meshes (a few probes per frame until it converges), sampled by every lit surface; and `HRL_GI_RAY_TRACING` on GPUs with hardware ray tracing: one path per pixel, accumulated over time, plus ray traced reflections. `HRL_IsGlobalIlluminationMethodSupported` reports the others as unsupported.
 
 ---
 
@@ -244,7 +250,7 @@ Build and run the example:
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DHRL_BUILD_EXAMPLES=ON
 cmake --build build --config Release -j
-build/bin/hrl_vulkan_pbr        (build/bin/Release with Visual Studio; add --rt for ray traced shadows)
+build/bin/hrl_vulkan_pbr        (build/bin/Release with Visual Studio; add --no-rt to disable ray tracing)
 ```
 
 The examples are built by the main `CMakeLists.txt` and use the headers of `src/` directly; the HRL library and every executable are written to `build/bin`. See `examples/README.md`.

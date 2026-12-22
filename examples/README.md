@@ -12,8 +12,8 @@ The executables are written next to the HRL library, in `build/bin`
 
 | Target | Backend | Content |
 |-|-|-|
-| `hrl_vulkan_pbr` | Vulkan | PBR materials, cascaded shadows, image based lighting, ray traced shadows (`--rt`). No external resource. |
-| `hrl_vulkan_nature` | Vulkan | 1 km landscape, tens of thousands of trees / bushes / rocks (GPU culled, impostors, wind), procedural grass bending around the camera, paint / erase with the mouse, ray traced shadows (`R` or `--rt`). No external resource. |
+| `hrl_vulkan_pbr` | Vulkan | Living room with scanned models (glTF): ray traced global illumination, reflections and shadows, automatic exposure, AgX. `--no-rt` for shadow maps, `R` toggles. |
+| `hrl_vulkan_nature` | Vulkan | Forest clearing: scanned trees, ferns, shrubs and rocks as GPU culled foliage (LOD, impostors, wind), procedural grass, landscape, soft shadows through the leaves. `--no-rt`, `R` toggles. |
 | `hrl_vulkan_village` | Vulkan | Stylized Mediterranean fishing village: pastel houses around a cove, rocks, boats, piazza, turquoise water following the depth (custom surface shaders), terraced hills with trees, cartoon clouds. Viewpoints `1`-`5` (`--view N`), `--rt`, `--volumetric-clouds`, `--no-gi`. No external resource. |
 | `hrl_vulkan_heaven` | Vulkan | Dark, heavy, smoke filled forest: the programmable render pipeline and the Heaven style of `src/extras` (froxel volumetrics, ray marched smoke, lens and grade). Cinematic camera (`C` free camera), `H` toggles the style, `--set name=value`, `--debug noise\|media\|smoke`. No external resource. |
 | `hrl_editor` | Vulkan | Small scene editor with a [Raven](https://github.com/oscar-soirey/Raven) interface: add, select, move, duplicate and delete objects, edit their material, lighting, save / load. See below. |
@@ -41,6 +41,15 @@ device. The editor only uses the public API of HRL (`hrl.h`, `hrl_vulkan.h`).
 
 Automated run: `HRL_EDITOR_FRAMES=60 HRL_EDITOR_CAPTURE=out hrl_editor` renders 60 frames,
 writes `out_scene.png` and `out_ui.ppm`, checks the picking and exits.
+
+## Models of the Vulkan examples
+
+`hrl_vulkan_pbr` and `hrl_vulkan_nature` use models, textures and skies of
+[Poly Haven](https://polyhaven.com) (CC0, about 170 MB). CMake downloads them once into
+`examples/assets`; by hand: `python examples/fetch_assets.py`. To skip it:
+`-DHRL_EXAMPLES_FETCH_ASSETS=OFF`. `tools/update_asset_manifest.py` changes the selection.
+
+`--bench` prints the mean time of a frame, `--camera X Y Z PITCH YAW` sets the viewpoint.
 
 ## Resources
 
