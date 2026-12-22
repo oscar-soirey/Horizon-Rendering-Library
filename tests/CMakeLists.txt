@@ -42,6 +42,15 @@ if(HRL_ENABLE_VULKAN)
         set_tests_properties(vulkan_custom_no_raytracing PROPERTIES ENVIRONMENT "HRL_VULKAN_VALIDATION=1;HRL_VULKAN_NO_RAYTRACING=1")
     endif()
 
+    # Physically based rendering: glTF, ray traced light, exposure, tone mapping, depth of field.
+    add_executable(hrl_test_vulkan_photoreal vulkan_photoreal.cpp)
+    target_link_libraries(hrl_test_vulkan_photoreal PRIVATE hrldll)
+    target_include_directories(hrl_test_vulkan_photoreal PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
+    add_test(NAME vulkan_photoreal COMMAND hrl_test_vulkan_photoreal WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    set_tests_properties(vulkan_photoreal PROPERTIES ENVIRONMENT "HRL_VULKAN_VALIDATION=1")
+    add_test(NAME vulkan_photoreal_no_raytracing COMMAND hrl_test_vulkan_photoreal WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    set_tests_properties(vulkan_photoreal_no_raytracing PROPERTIES ENVIRONMENT "HRL_VULKAN_VALIDATION=1;HRL_VULKAN_NO_RAYTRACING=1")
+
     # Screen space effects (the OpenGL effect shaders compiled at run time, needs glslang).
     add_executable(hrl_test_vulkan_effects vulkan_effects.cpp)
     target_link_libraries(hrl_test_vulkan_effects PRIVATE hrldll)
