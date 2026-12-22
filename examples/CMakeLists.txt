@@ -33,10 +33,21 @@ if(NOT glfw3_FOUND AND HRL_EXAMPLES_FETCH_GLFW)
     set(glfw3_FOUND TRUE)
 endif()
 
+# Models, textures and skies of the Vulkan examples (Poly Haven, CC0): downloaded
+# once into examples/assets, which is not versioned.
+option(HRL_EXAMPLES_FETCH_ASSETS "Download the models of the examples when they are missing" ON)
+if(HRL_ENABLE_VULKAN AND HRL_EXAMPLES_FETCH_ASSETS)
+    execute_process(COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/fetch_assets.py RESULT_VARIABLE HRL_FETCH_RESULT)
+    if(NOT HRL_FETCH_RESULT EQUAL 0)
+        message(WARNING "Some models of the examples could not be downloaded: run python examples/fetch_assets.py later.")
+    endif()
+endif()
+
 # ---- Vulkan: physically based 3D scene ---------------------------------------
 if(HRL_ENABLE_VULKAN)
     add_executable(hrl_vulkan_pbr vulkan_pbr/main.cpp)
     target_link_libraries(hrl_vulkan_pbr PRIVATE hrldll)
+    target_compile_definitions(hrl_vulkan_pbr PRIVATE HRL_EXAMPLE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     if(glfw3_FOUND)
         target_link_libraries(hrl_vulkan_pbr PRIVATE glfw)
         target_compile_definitions(hrl_vulkan_pbr PRIVATE HRL_EXAMPLE_HAS_GLFW)
