@@ -73,13 +73,13 @@ void Place(HRL_id scene, const char* name, float x, float y, float z, float yaw 
 void Build(App& app)
 {
 	CreateScene(app, "kloofendal_48d_partly_cloudy_puresky", 55.f);
-	app.camera.x = 2.15f; app.camera.y = 1.35f; app.camera.z = 1.9f;
-	app.camera.pitch = -8.f; app.camera.yaw = -135.f;
+	app.camera.x = 2.35f; app.camera.y = 1.3f; app.camera.z = 1.95f;
+	app.camera.pitch = -7.f; app.camera.yaw = -142.f;
 
 	const HRL_id sun = HRL_CreateLight(app.scene, HRL_DIRECTIONAL_LIGHT);
-	HRL_SetLightRotation(sun, -34.f, -22.f, 0.f);
+	HRL_SetLightRotation(sun, -32.f, 24.f, 0.f);
 	HRL_SetLightColor(sun, 1.f, 0.92f, 0.80f);
-	HRL_SetLightIntensity(sun, 60.f);
+	HRL_SetLightIntensity(sun, 22.f);
 	HRL_SetLightCastShadows(sun, HRL_TRUE);
 	HRL_SetLightShadowResolution(sun, 4096);
 	HRL_Vulkan_SetShadowDistance(14.f);
@@ -92,16 +92,19 @@ void Build(App& app)
 	Place(app.scene, "side_table_01", -2.15f, 0.f, -2.05f);
 	Place(app.scene, "desk_lamp_arm_01", -2.15f, 0.55f, -2.08f, 120.f);
 	Place(app.scene, "potted_plant_02", -2.45f, 0.f, 0.05f, 40.f);
-	Place(app.scene, "marble_bust_01", -0.85f, 0.39f, -0.28f, 35.f, 0.75f);
-	Place(app.scene, "tea_set_01", -0.12f, 0.39f, -0.2f, 20.f);
-	Place(app.scene, "Camera_01", -0.42f, 0.39f, -0.1f, 150.f);
+	Place(app.scene, "marble_bust_01", 0.72f, 1.02f, -2.12f, 20.f, 0.7f);
+	Place(app.scene, "tea_set_01", -0.3f, 0.39f, -0.25f, 0.f);
+	Place(app.scene, "Camera_01", -0.85f, 0.39f, -0.2f, 150.f);
 	Place(app.scene, "fancy_picture_frame_01", -1.25f, 1.55f, -2.48f, 0.f, 1.5f);
 	Place(app.scene, "Ukulele_01", -0.55f, 0.f, -2.3f, 0.f, 1.3f);
 	Place(app.scene, "ceramic_vase_01", 2.6f, 0.f, -0.9f, 0.f, 1.5f);
 	Place(app.scene, "ceramic_vase_02", 2.55f, 0.f, -0.5f, 0.f, 1.2f);
 
-	HRL_MaterialSetFloat(app.post, "exposure", -0.5f);
-	HRL_MaterialSetFloat(app.post, "bloomStrength", 1.f);
+	HRL_MaterialSetInt(app.post, "autoExposure", 1);
+	HRL_MaterialSetInt(app.post, "toneMapper", 1); // AgX
+	HRL_MaterialSetFloat(app.post, "exposure", 0.3f);
+	HRL_MaterialSetFloat(app.post, "bloomStrength", 0.35f);
+	HRL_MaterialSetFloat(app.post, "sharpenStrength", 0.35f);
 }
 } // namespace
 
