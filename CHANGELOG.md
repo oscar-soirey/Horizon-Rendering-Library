@@ -14,6 +14,9 @@ See `docs/PHOTOREALISM.md`.
 - **Materials**: packed occlusion / roughness / metallic textures, factors, clear coat, transmission, UV scale; energy conserving highlights, specular anti-aliasing. HDR textures (`.hdr`).
 - **Post-process**: automatic exposure, AgX and Khronos neutral tone mapping, depth of field.
 - Examples `hrl_vulkan_pbr` (living room) and `hrl_vulkan_nature` (forest) with scanned CC0 models, downloaded by `examples/fetch_assets.py`.
+- Surface functions (`HRL_CreateShader`) on **landscapes**: several ground materials in one shader. `HRL_SurfaceInput.normal` is the normal of the height field there.
+- Heaven forms take their matter from textures (`Form::textured`, `Form::textureMean`).
+- `hrl_vulkan_village`, `hrl_vulkan_heaven` and `hrl_editor` redone with scanned models and materials; the editor has a library of models.
 - GitHub Actions: build and tests on Linux, build on Windows, release archives on `v*` tags.
 
 ### Changed
@@ -23,8 +26,12 @@ See `docs/PHOTOREALISM.md`.
 - The device must support 6 colour attachments (every desktop GPU of the supported range does).
 - `hrl_vulkan_pbr` and `hrl_vulkan_nature` use ray tracing by default when available: `--no-rt` disables it (`--rt` is gone). `hrl_vulkan_nature` no longer paints foliage with the mouse.
 
+- `hrl_vulkan_village`: ray tracing by default (`--no-rt`); `--rt`, `--volumetric-clouds` and `--no-gi` are gone.
+
 ### Fixed
 
+- Levels of detail of closed objects made of several pieces (barrels, furniture) lost pieces or had holes.
+- The examples look for their models around the executable, not only in the sources they were built from.
 - Impostors of plants with small leaves were grey.
 - Bindings: parameters named like keywords, fields declared together, image sizes taken for array counts.
 
