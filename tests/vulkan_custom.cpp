@@ -121,6 +121,24 @@ int main()
 	HRL_EMeshType type;
 	CHECK(HRL_GetHoveredObject(scene, 80, 60, &type) == mesh);
 
+	// The same function on a landscape (seen beside the sphere).
+	{
+		const std::vector<float> flat(33 * 33, 0.f);
+		const HRL_id land = HRL_CreateLandscapeFromHeights(scene, flat.data(), 33, 33);
+		HRL_SetLandscapeSize(land, 40.f, 40.f);
+		HRL_SetLandscapePosition(land, 0.f, -2.f, 0.f);
+		HRL_SetLandscapeMaterial(land, custom);
+		Frames(2);
+		img = Shot(scene, "hrl_test_custom_landscape.png", w, h);
+		if (!img.empty())
+		{
+			const unsigned char* p = Px(img, w, 20, 110);
+			std::printf("landscape: %d %d %d\n", p[0], p[1], p[2]);
+			CHECK(p[1] > 200 && p[0] < 40 && p[2] < 40);
+		}
+		HRL_DeleteLandscape(land);
+	}
+
 	// Parameters change with the material.
 	HRL_MaterialSetVec3(custom, "Glow", 0.f, 0.f, 1.f);
 	Frames(1);
