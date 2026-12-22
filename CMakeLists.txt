@@ -97,6 +97,7 @@ set(HRL_SOURCES
     src/frontend/material.cpp
     src/frontend/texture.cpp
     src/frontend/fbx.cpp
+    src/frontend/gltf.cpp
     src/frontend/effects.cpp
     src/frontend/vfx.cpp
     src/frontend/voxel.cpp

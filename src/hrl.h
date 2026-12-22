@@ -911,6 +911,49 @@ extern "C" {
 	HRL_API void HRL_FreeSkeletalMeshData(HRL_SkeletalMeshData* _data);
 
 	/* ============================================================================
+	 *  GLTF 2.0 MODELS
+	 *
+	 *     HRL_GLTFModel* model = HRL_LoadGLTF("models/chair.gltf"); // or .glb
+	 *     HRL_id meshes[8];
+	 *     size_t count = HRL_CreateMeshesFromGLTF(model, scene, meshes, 8);
+	 *     HRL_FreeGLTF(model); // the meshes, materials and textures stay
+	 *
+	 * Triangle meshes and metallic-roughness materials (packed textures, clear
+	 * coat, emissive strength, alpha test, blending). The transforms of the nodes
+	 * are applied to the vertices; animations and skins are not read. The images
+	 * are decoded in the background: HRL_WaitForAllAsyncResources() waits for them.
+	 * ============================================================================ */
+
+	/** Geometry of a model loaded by HRL_LoadGLTF. */
+	typedef struct HRL_GLTFModel HRL_GLTFModel;
+
+	/** One mesh of a model with its material. The pointers are valid until HRL_FreeGLTF(). */
+	typedef struct HRL_GLTFPrimitive {
+		const char* name;               /**< Name of the node. */
+		const HRL_Vertex3D* vertices;
+		size_t vertex_count;
+		const HRL_uint* indices;
+		size_t index_count;
+		HRL_id material;
+	} HRL_GLTFPrimitive;
+
+	/** @brief Loads a .gltf (with its buffers and images) or .glb file. NULL on failure. */
+	HRL_API HRL_GLTFModel* HRL_LoadGLTF(const char* _path);
+	/** @brief Frees the geometry. The materials and textures live until deleted or HRL_Shutdown(). */
+	HRL_API void HRL_FreeGLTF(HRL_GLTFModel* _model);
+	HRL_API size_t HRL_GetGLTFPrimitiveCount(const HRL_GLTFModel* _model);
+	/** @brief Geometry and material of a primitive, e.g. for HRL_AddFoliageMesh(). */
+	HRL_API int HRL_GetGLTFPrimitive(const HRL_GLTFModel* _model, size_t _index, HRL_GLTFPrimitive* _primitive);
+	/** @brief Bounding box of the model (two arrays of 3 floats). */
+	HRL_API int HRL_GetGLTFBounds(const HRL_GLTFModel* _model, float* _min, float* _max);
+	/**
+	 * @brief Creates one mesh per primitive in a scene.
+	 * @param _meshes   Receives up to _capacity mesh ids, may be NULL.
+	 * @return Number of meshes created.
+	 */
+	HRL_API size_t HRL_CreateMeshesFromGLTF(const HRL_GLTFModel* _model, HRL_id _sceneid, HRL_id* _meshes, size_t _capacity);
+
+	/* ============================================================================
 	 *  FBX RESOURCES & MATERIALS
 	 * ============================================================================ */
 
