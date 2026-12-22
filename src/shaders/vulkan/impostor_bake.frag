@@ -18,9 +18,14 @@ void main()
 {
 	Material mat = materials[pc.material];
 	vec2 uv = vUV * mat.detail.w;
-	vec4 albedo = texture(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], uv);
 #ifdef HRL_ALPHA_TEST
-	if (MaterialAlpha(mat, uv, albedo.a) < 0.5) discard;
+	// A leaf is smaller than a pixel here: its small mips are mixed with the
+	// background of the texture (grey plants), so the detailed ones are read.
+	// The mips of the atlas average the leaves afterwards.
+	vec4 albedo = textureLod(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], uv, 1.0);
+	if (MaterialAlphaLod(mat, uv, albedo.a) < 0.5) discard;
+#else
+	vec4 albedo = texture(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], uv);
 #endif
 	vec3 N = normalize(vNormal);
 	if (!gl_FrontFacing) N = -N;
