@@ -43,7 +43,14 @@ MaterialData PackMaterial(const HRL_Material* m, Bucket& bucket)
 	if (IntParam(m, "OpacityUseValue")) flags |= MatOpacityValue;
 	if (IntParam(m, "RoughnessInvert")) flags |= MatRoughnessInvert;
 	if (IntParam(m, "AlphaInvert")) flags |= MatAlphaInvert;
+	if (IntParam(m, HRL_MATERIAL_PARAM_PACKED_ORM)) flags |= MatRoughnessG | MatMetallicB;
 	d.flags = glm::uvec4(flags, 0, 0, 0);
+	const float uvScale = MaterialFloat(m, HRL_MATERIAL_PARAM_UV_SCALE, 1.f);
+	d.detail = glm::vec4(MaterialFloat(m, HRL_MATERIAL_PARAM_NORMAL_STRENGTH, 1.f),
+		glm::clamp(MaterialFloat(m, HRL_MATERIAL_PARAM_CLEAR_COAT, 0.f), 0.f, 1.f),
+		glm::clamp(MaterialFloat(m, HRL_MATERIAL_PARAM_CLEAR_COAT_ROUGHNESS, 0.05f), 0.f, 1.f), uvScale);
+	d.factors = glm::vec4(MaterialFloat(m, HRL_MATERIAL_PARAM_ROUGHNESS_FACTOR, 1.f), MaterialFloat(m, HRL_MATERIAL_PARAM_METALLIC_FACTOR, 1.f),
+		glm::clamp(MaterialFloat(m, HRL_MATERIAL_PARAM_TRANSMISSION, 0.f), 0.f, 1.f), 0.f);
 	const bool translucent = IntParam(m, HRL_MATERIAL_PARAM_TRANSLUCENT);
 	const bool masked = (flags & MatOpacityValue) || m->textureParams_.count(HRL_T_ALPHA) != 0;
 	const uint32_t kind = translucent ? BucketTranslucent : (masked ? BucketMasked : BucketOpaque);

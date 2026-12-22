@@ -107,7 +107,7 @@ void FreeBindlessSlot(uint32_t slot)
 	Dev().Defer([slot]() { R.freeSlots.push_back(slot); });
 }
 
-bool CreateTextureInternal(Texture& t, const unsigned char* rgba, int width, int height)
+bool CreateTextureInternal(Texture& t, const void* rgba, int width, int height, bool hdr)
 {
 	Device& dev = Dev();
 	if (R.freeSlots.empty() && R.nextSlot >= dev.caps.maxBindlessTextures)
@@ -116,15 +116,16 @@ bool CreateTextureInternal(Texture& t, const unsigned char* rgba, int width, int
 		return false;
 	}
 	ImageDesc d;
-	d.format = VK_FORMAT_R8G8B8A8_UNORM;
+	// HDR textures (sky, environment): half floats, linear, the same view in both slots.
+	d.format = hdr ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
 	d.width = (uint32_t)width;
 	d.height = (uint32_t)height;
 	d.mips = (uint32_t)std::floor(std::log2((float)std::max(width, height))) + 1u;
 	d.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-	d.mutableFormat = true;
+	d.mutableFormat = !hdr;
 	if (!dev.CreateImage(d, t.image, "texture")) return false;
-	t.srgbView = dev.CreateView(t.image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_VIEW_TYPE_2D, 0, t.image.mips, 0, 1);
-	if (!t.srgbView || !dev.UploadToImage(t.image, 0, rgba, VkDeviceSize(width) * VkDeviceSize(height) * 4u))
+	t.srgbView = dev.CreateView(t.image, hdr ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_VIEW_TYPE_2D, 0, t.image.mips, 0, 1);
+	if (!t.srgbView || !dev.UploadToImage(t.image, 0, rgba, VkDeviceSize(width) * VkDeviceSize(height) * (hdr ? 8u : 4u)))
 	{
 		if (t.srgbView) vkDestroyImageView(dev.device, t.srgbView, nullptr);
 		dev.DestroyImage(t.image, false);
@@ -402,7 +403,7 @@ void DeleteMesh(HRL_id id)
 	++R.meshTableRevision;
 }
 
-HRL_id CreateTexture(HRL_id id, const unsigned char* rgba, int width, int height)
+HRL_id CreateTexture(HRL_id id, const void* rgba, int width, int height, bool hdr)
 {
 	if (!R.initialized || !rgba || width <= 0 || height <= 0)
 	{
@@ -413,7 +414,7 @@ HRL_id CreateTexture(HRL_id id, const unsigned char* rgba, int width, int height
 	auto existing = R.textures.find(id);
 	if (existing != R.textures.end()) { DestroyTextureInternal(existing->second, true); R.textures.erase(existing); }
 	Texture t;
-	if (!CreateTextureInternal(t, rgba, width, height)) return HRL_INVALID_ID;
+	if (!CreateTextureInternal(t, rgba, width, height, hdr)) return HRL_INVALID_ID;
 	R.textures.emplace(id, t);
 	++R.textureRevision;
 	return id;
@@ -436,6 +437,7 @@ int ReadTexturePixels(HRL_id id, std::vector<unsigned char>* rgba, int* width, i
 	auto it = R.textures.find(id);
 	if (!rgba || it == R.textures.end() || !it->second.image) return HRL_FALSE;
 	Image& image = it->second.image;
+	if (image.format == VK_FORMAT_R16G16B16A16_SFLOAT) return HRL_FALSE;
 	const uint32_t w = image.extent.width, h = image.extent.height;
 	Buffer readback;
 	if (!dev.CreateBuffer(VkDeviceSize(w) * h * 4u, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, readback)) return HRL_FALSE;

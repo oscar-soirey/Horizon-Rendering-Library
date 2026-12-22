@@ -234,6 +234,28 @@ typedef struct HRL_SkeletalMeshData {
  */
 #define HRL_MATERIAL_PARAM_TRANSLUCENT "Translucent"
 
+/*
+ * Physically based materials (Vulkan), all optional:
+ *   PackedORM           int   : roughness and metallic are read from the green and
+ *                               blue channels (one ambient occlusion / roughness /
+ *                               metallic texture, as in glTF)
+ *   RoughnessFactor,
+ *   MetallicFactor      float : multiply the textures (default 1)
+ *   NormalStrength      float : strength of the normal map (default 1)
+ *   UVScale             float : repeats the textures (default 1)
+ *   ClearCoat           float : varnish over the material, 0..1 (car paint, lacquer)
+ *   ClearCoatRoughness  float : default 0.05
+ *   Transmission        float : light passing through thin surfaces, 0..1 (leaves, fabric, paper)
+ */
+#define HRL_MATERIAL_PARAM_PACKED_ORM "PackedORM"
+#define HRL_MATERIAL_PARAM_ROUGHNESS_FACTOR "RoughnessFactor"
+#define HRL_MATERIAL_PARAM_METALLIC_FACTOR "MetallicFactor"
+#define HRL_MATERIAL_PARAM_NORMAL_STRENGTH "NormalStrength"
+#define HRL_MATERIAL_PARAM_UV_SCALE "UVScale"
+#define HRL_MATERIAL_PARAM_CLEAR_COAT "ClearCoat"
+#define HRL_MATERIAL_PARAM_CLEAR_COAT_ROUGHNESS "ClearCoatRoughness"
+#define HRL_MATERIAL_PARAM_TRANSMISSION "Transmission"
+
 /**
  * Rendering backends.
  *

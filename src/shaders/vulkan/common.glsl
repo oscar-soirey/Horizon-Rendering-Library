@@ -30,6 +30,8 @@
 #define MAT_OPACITY_VALUE 8u
 #define MAT_ROUGHNESS_INVERT 16u
 #define MAT_ALPHA_INVERT 32u
+#define MAT_ROUGHNESS_G 64u  // roughness in the green channel (packed AO / roughness / metallic)
+#define MAT_METALLIC_B 128u  // metallic in the blue channel
 
 layout(set = 0, binding = 0, std140) uniform ViewData
 {
@@ -81,7 +83,9 @@ struct Material
 	vec4 params;          // roughness, metallic, specular, opacity
 	uvec4 tex0;           // albedo, normal, roughness, metallic
 	uvec4 tex1;           // ao, alpha, specular, emissive
-	uvec4 flags;          // x : MAT_*
+	uvec4 flags;          // x : MAT_*, y : first parameter of a custom shader
+	vec4 detail;          // x : normal strength, y : clear coat, z : clear coat roughness, w : UV scale
+	vec4 factors;         // x : roughness, y : metallic (multiply the textures), z : light passing through thin surfaces
 };
 layout(set = 0, binding = 2, std430) readonly buffer Materials { Material materials[]; };
 

@@ -22,8 +22,8 @@ layout(location = 4) flat in uint vObject;
 void main()
 {
 	Material mat = materials[vMaterial];
-	vec4 albedo = texture(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], vUV);
-	float alpha = MaterialAlpha(mat, vUV, albedo.a);
+	vec4 albedo = texture(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], vUV * mat.detail.w);
+	float alpha = MaterialAlpha(mat, vUV * mat.detail.w, albedo.a);
 #ifdef HRL_CUSTOM_SURFACE
 	// Opacity given by the surface function (the other outputs are unused here).
 	hrlParamBase = mat.flags.y;

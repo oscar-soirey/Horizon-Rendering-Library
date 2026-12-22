@@ -49,6 +49,11 @@ void main()
 		vec3 irradiance = texture(uIrradiance, N).rgb;
 		vec3 prefiltered = textureLod(uPrefiltered, reflect(-V, N), roughness * uView.envParams.x).rgb;
 		color += IndirectBRDF(N, V, diffuse.rgb * diffuseAO, specular.rgb, roughness, irradiance, prefiltered * specularAO) * uView.envParams.y;
+		if (normal.w > 0.0)
+		{
+			float Fc = F_Schlick(NdotV, vec3(0.04)).x * normal.w;
+			color = color * (1.0 - Fc) + textureLod(uPrefiltered, reflect(-V, N), specular.a * uView.envParams.x).rgb * Fc * specularAO * uView.envParams.y;
+		}
 	}
 	if (uView.giResolution.w > 0.5) color += diffuse.rgb * diffuseAO * SampleProbeGI(position, N) * uView.giOrigin.w;
 	if (uView.voxelLight.y > 0.5) color += diffuse.rgb * diffuseAO * SampleVoxelLight(position);

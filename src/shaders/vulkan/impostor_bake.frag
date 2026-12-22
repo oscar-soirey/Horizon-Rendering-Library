@@ -17,13 +17,14 @@ layout(location = 1) out vec4 outNormal;
 void main()
 {
 	Material mat = materials[pc.material];
-	vec4 albedo = texture(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], vUV);
+	vec2 uv = vUV * mat.detail.w;
+	vec4 albedo = texture(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], uv);
 #ifdef HRL_ALPHA_TEST
-	if (MaterialAlpha(mat, vUV, albedo.a) < 0.5) discard;
+	if (MaterialAlpha(mat, uv, albedo.a) < 0.5) discard;
 #endif
 	vec3 N = normalize(vNormal);
 	if (!gl_FrontFacing) N = -N;
-	vec3 nt = texture(uTextures[nonuniformEXT(mat.tex0.y * 2u)], vUV).xyz * 2.0 - 1.0;
+	vec3 nt = texture(uTextures[nonuniformEXT(mat.tex0.y * 2u)], uv).xyz * 2.0 - 1.0;
 	vec3 T = vTangent - N * dot(N, vTangent);
 	if (dot(T, T) > 1e-8)
 	{
@@ -32,8 +33,7 @@ void main()
 		if (dot(B, vBitangent) < 0.0) B = -B;
 		N = normalize(T * nt.x + B * nt.y + N * nt.z);
 	}
-	float roughness = (mat.flags.x & MAT_ROUGHNESS_VALUE) != 0u ? mat.params.x
-		: texture(uTextures[nonuniformEXT(mat.tex0.z * 2u)], vUV).r;
+	float roughness = MaterialRoughness(mat, texture(uTextures[nonuniformEXT(mat.tex0.z * 2u)], uv));
 	outAlbedo = vec4(albedo.rgb * mat.baseColor.rgb, 1.0);
 	outNormal = vec4(N * 0.5 + 0.5, clamp(roughness, 0.0, 1.0));
 }

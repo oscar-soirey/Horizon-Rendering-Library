@@ -4,6 +4,8 @@
 // shadows, image based lighting, sky, fog, tone mapping, debug primitives,
 // picking and screenshots. The features that only exist in the deprecated
 // OpenGL backend report HRL_INVALID_BACKEND_OPERATION once (see Unsupported).
+#include <glm/glm.hpp>
+#include <glm/gtc/packing.hpp>
 #include "vulkan_backend.h"
 
 #include "vk_device.h"
@@ -110,6 +112,23 @@ HRL_id VK_CreateTextureFromBitmap(BitmapResult bmp)
 HRL_id VK_CreateTexture(const char* content, const size_t size)
 {
 	int w = 0, h = 0, channels = 0;
+	// Radiance .hdr: linear radiance, kept as half floats.
+	if (content && size && stbi_is_hdr_from_memory(reinterpret_cast<const stbi_uc*>(content), (int)size))
+	{
+		float* hdr = stbi_loadf_from_memory(reinterpret_cast<const stbi_uc*>(content), (int)size, &w, &h, &channels, STBI_rgb_alpha);
+		if (!hdr || w <= 0 || h <= 0)
+		{
+			stbi_image_free(hdr);
+			SetErrorCode(HRL_INVALID_FILE_FORMAT, HRL_SEVERITY_ERROR, "HDR texture failed to load");
+			return HRL_INVALID_ID;
+		}
+		std::vector<uint16_t> half(size_t(w) * size_t(h) * 4u);
+		for (int y = 0; y < h; ++y)
+			for (int x = 0; x < w * 4; ++x)
+				half[size_t(y) * size_t(w) * 4u + size_t(x)] = glm::packHalf1x16(std::min(hdr[size_t(h - 1 - y) * size_t(w) * 4u + size_t(x)], 65000.f));
+		stbi_image_free(hdr);
+		return hrlvk::CreateTexture(HRL_INVALID_ID, half.data(), w, h, true);
+	}
 	stbi_uc* data = (content && size) ? stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(content),
 		(int)size, &w, &h, &channels, STBI_rgb_alpha) : nullptr;
 	if (!data || w <= 0 || h <= 0)

@@ -46,5 +46,7 @@ void main()
 	s.ao = 1.0;
 	s.emissive = vec3(0.0);
 	s.transmission = 0.0;
+	s.clearCoat = 0.0;
+	s.clearCoatRoughness = 0.0;
 	outColor = vec4(ShadeSurface(s), alpha);
 }

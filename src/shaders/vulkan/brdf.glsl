@@ -28,7 +28,17 @@ vec3 F_Schlick(float cosTheta, vec3 F0)
 
 // Radiance leaving the surface towards V for a light of radiance 1 coming from L
 // (already multiplied by NdotL).
-vec3 EvalBRDF(vec3 N, vec3 V, vec3 L, vec3 diffuseColor, vec3 F0, float roughness)
+// `energy` compensates the light lost between the microfacets.
+vec3 EvalSpecular(vec3 N, vec3 V, vec3 L, vec3 F0, float roughness)
+{
+	float NdotL = dot(N, L);
+	if (NdotL <= 0.0) return vec3(0.0);
+	vec3 H = normalize(V + L);
+	float a = roughness * roughness;
+	return F_Schlick(max(dot(V, H), 0.0), F0) * (NdotL * D_GGX(max(dot(N, H), 0.0), a) *
+		V_SmithGGXCorrelated(max(dot(N, V), 1e-4), NdotL, a));
+}
+vec3 EvalBRDF(vec3 N, vec3 V, vec3 L, vec3 diffuseColor, vec3 F0, float roughness, vec3 energy)
 {
 	float NdotL = dot(N, L);
 	if (NdotL <= 0.0) return vec3(0.0);
@@ -37,7 +47,7 @@ vec3 EvalBRDF(vec3 N, vec3 V, vec3 L, vec3 diffuseColor, vec3 F0, float roughnes
 	float NdotH = max(dot(N, H), 0.0);
 	float a = roughness * roughness;
 	vec3 F = F_Schlick(max(dot(V, H), 0.0), F0);
-	vec3 specular = F * (D_GGX(NdotH, a) * V_SmithGGXCorrelated(NdotV, NdotL, a));
+	vec3 specular = energy * F * (D_GGX(NdotH, a) * V_SmithGGXCorrelated(NdotV, NdotL, a));
 	vec3 diffuse = (1.0 - F) * diffuseColor / PI;
 	return (diffuse + specular) * NdotL;
 }

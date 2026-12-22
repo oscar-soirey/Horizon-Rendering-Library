@@ -66,7 +66,12 @@ struct ViewData
 };
 struct InstanceData { glm::mat4 model, normalMatrix; glm::uvec4 ids; glm::mat4 prevModel; };
 constexpr uint32_t kInstanceMoved = 4; // INSTANCE_MOVED of common.glsl
-struct MaterialData { glm::vec4 baseColor, emissive, params; glm::uvec4 tex0, tex1, flags; };
+struct MaterialData
+{
+	glm::vec4 baseColor, emissive, params;
+	glm::uvec4 tex0, tex1, flags;
+	glm::vec4 detail{1.f, 0.f, 0.f, 1.f}, factors{1.f, 1.f, 0.f, 0.f};
+};
 struct LightData { glm::vec4 position, direction, color, spot, shape; };
 struct SkyPush { glm::mat4 rotation; glm::vec4 top, horizon, bottom; uint32_t texture; float lod; };
 
@@ -97,7 +102,7 @@ struct FilterPush { float roughness; float envResolution; uint32_t mode; uint32_
 
 enum : uint32_t { ViewFlagIBL = 1, ViewFlagRTShadows = 2, ViewFlagFog = 4, ViewFlagFogExp = 8, ViewFlagSoftShadows = 16 };
 enum : uint32_t { MatRoughnessValue = 1, MatMetallicValue = 2, MatSpecularValue = 4, MatOpacityValue = 8,
-	MatRoughnessInvert = 16, MatAlphaInvert = 32 };
+	MatRoughnessInvert = 16, MatAlphaInvert = 32, MatRoughnessG = 64, MatMetallicB = 128 };
 
 // Draw buckets: one pipeline each.
 enum Bucket : uint32_t
@@ -632,7 +637,7 @@ VkDescriptorSet AllocFrameSet(VkDescriptorSetLayout layout);
 
 // ---- vk_resources.cpp -------------------------------------------------------
 VkSampler GetTextureSampler(HRL_EFilterType minFilter, HRL_EFilterType magFilter);
-bool CreateTextureInternal(Texture& t, const unsigned char* rgba, int width, int height);
+bool CreateTextureInternal(Texture& t, const void* rgba, int width, int height, bool hdr = false);
 void DestroyTextureInternal(Texture& t, bool releaseSlot);
 // Bindless slot of a material texture, `fallback` when it is not set.
 uint32_t TextureSlot(const HRL_Material* m, const char* key, uint32_t fallback);

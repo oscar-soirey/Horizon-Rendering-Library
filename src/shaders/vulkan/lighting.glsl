@@ -254,6 +254,7 @@ float TraceShadow(vec3 origin, vec3 dir, float tMax)
 			RtVertexUV(uint(int(rtIndices[base + 1u]) + g.vertexOffset)) * b.x +
 			RtVertexUV(uint(int(rtIndices[base + 2u]) + g.vertexOffset)) * b.y;
 		Material mat = materials[g.material];
+		uv *= mat.detail.w;
 		float albedoAlpha = textureLod(uTextures[nonuniformEXT(mat.tex0.x * 2u + 1u)], uv, 0.0).a;
 		if (MaterialAlphaLod(mat, uv, albedoAlpha) >= 0.5) rayQueryConfirmIntersectionEXT(rq);
 	}
@@ -319,6 +320,7 @@ struct ShadedSurface
 	float roughness, metallic, specular, ao;
 	vec3 emissive;
 	float transmission; // light passing through thin surfaces (leaves, grass blades), 0..1
+	float clearCoat, clearCoatRoughness; // varnish, car paint
 };
 
 // Colours of the metallic-roughness model.
@@ -357,6 +359,11 @@ vec3 ShadeSurface(ShadedSurface s)
 	vec3 diffuseColor = SurfaceDiffuse(s);
 	vec3 F0 = SurfaceF0(s);
 	float roughness = clamp(s.roughness, 0.045, 1.0);
+	float NdotV = max(dot(N, V), 1e-4);
+	// Light that bounces between the microfacets is not lost (rough metals keep their energy).
+	vec2 dfg = texture(uBrdfLut, vec2(NdotV, roughness)).rg;
+	vec3 energy = 1.0 + F0 * (1.0 / max(dfg.x + dfg.y, 1e-3) - 1.0);
+	float coatRoughness = clamp(s.clearCoatRoughness, 0.045, 1.0);
 
 	vec3 color = vec3(0.0);
 	vec3 ambient = vec3(0.0);
@@ -399,7 +406,19 @@ vec3 ShadeSurface(ShadedSurface s)
 		float shadow = LightShadow(light, s.shadowPosition, shadowNormal, L, dist);
 		if (shadow <= 0.0) continue;
 		vec3 radiance = light.color.rgb * attenuation * shadow;
-		if (NdotL > 0.0) color += EvalBRDF(N, V, L, diffuseColor, F0, roughness) * radiance;
+		if (NdotL > 0.0)
+		{
+			// Sphere lights: the highlight has the size of the source (Karis 2013).
+			float r = type == LIGHT_DIRECTIONAL ? 0.0 : clamp(light.shape.x / (3.0 * max(dist, 1e-3)), 0.0, 0.5);
+			float lit = sqrt(clamp(roughness * roughness + r, 0.0, 1.0));
+			vec3 lobe = EvalBRDF(N, V, L, diffuseColor, F0, lit, energy);
+			if (s.clearCoat > 0.0)
+			{
+				float Fc = F_Schlick(max(dot(V, normalize(V + L)), 0.0), vec3(0.04)).x * s.clearCoat;
+				lobe = lobe * (1.0 - Fc) + EvalSpecular(N, V, L, vec3(0.04), coatRoughness) * s.clearCoat;
+			}
+			color += lobe * radiance;
+		}
 		else color += diffuseColor * s.transmission * (-NdotL) * (1.0 / 3.14159265) * radiance;
 	}
 
@@ -411,6 +430,11 @@ vec3 ShadeSurface(ShadedSurface s)
 		vec3 irradiance = texture(uIrradiance, N).rgb;
 		vec3 prefiltered = textureLod(uPrefiltered, reflect(-V, N), roughness * uView.envParams.x).rgb;
 		ambient += IndirectBRDF(N, V, diffuseColor, F0, roughness, irradiance, prefiltered) * uView.envParams.y;
+		if (s.clearCoat > 0.0)
+		{
+			float Fc = F_Schlick(NdotV, vec3(0.04)).x * s.clearCoat;
+			ambient = ambient * (1.0 - Fc) + textureLod(uPrefiltered, reflect(-V, N), coatRoughness * uView.envParams.x).rgb * Fc * uView.envParams.y;
+		}
 	}
 	if (uView.giResolution.w > 0.5)
 		ambient += diffuseColor * SampleProbeGI(s.position, N) * uView.giOrigin.w;
@@ -435,9 +459,9 @@ void WriteGBuffer(ShadedSurface s, out vec4 normal, out vec4 diffuse, out vec4 s
 {
 	// The debug views show a flat colour: no indirect light.
 	bool lit = uView.counts.z == 0u;
-	normal = vec4(OctEncode(s.normal), clamp(s.roughness, 0.045, 1.0), 0.0);
+	normal = vec4(OctEncode(s.normal), clamp(s.roughness, 0.045, 1.0), s.clearCoat);
 	diffuse = lit ? vec4(SurfaceDiffuse(s), s.ao) : vec4(0.0);
-	specular = lit ? vec4(SurfaceF0(s), 0.0) : vec4(0.0);
+	specular = lit ? vec4(SurfaceF0(s), clamp(s.clearCoatRoughness, 0.045, 1.0)) : vec4(0.0);
 }
 #endif
 

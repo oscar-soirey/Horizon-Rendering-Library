@@ -26,7 +26,8 @@ int CreateSkeletalMesh(HRL_id id, const HRL_SkeletalVertex* vertices, size_t ver
 void DeleteMeshLODs(HRL_id id);
 void DeleteMesh(HRL_id id);
 
-HRL_id CreateTexture(HRL_id id, const unsigned char* rgba, int width, int height);
+// hdr : half floats (linear), otherwise RGBA8.
+HRL_id CreateTexture(HRL_id id, const void* rgba, int width, int height, bool hdr = false);
 void DeleteTexture(HRL_id id);
 bool IsValidTexture(HRL_id id);
 void GetTextureSize(HRL_id id, int* width, int* height);

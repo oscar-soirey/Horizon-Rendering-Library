@@ -66,15 +66,16 @@ void main()
 #endif
 	Material mat = materials[vIds.x];
 	uint flags = mat.flags.x;
+	vec2 uv = vUV * mat.detail.w;
 
-	vec4 albedoSample = SampleSRGB(mat.tex0.x, vUV);
+	vec4 albedoSample = SampleSRGB(mat.tex0.x, uv);
 #ifdef HRL_SPRITE
 	// Opacity of the sprite texels (alpha of the albedo and alpha map), as the
 	// OpenGL sprite shader. Transparent texels are not drawn and not pickable.
-	float alpha = albedoSample.a * SampleLinear(mat.tex1.y, vUV).r * mat.baseColor.a;
+	float alpha = albedoSample.a * SampleLinear(mat.tex1.y, uv).r * mat.baseColor.a;
 	if (alpha < 0.004) discard;
 #else
-	float alpha = MaterialAlpha(mat, vUV, albedoSample.a);
+	float alpha = MaterialAlpha(mat, uv, albedoSample.a);
 #endif
 #ifdef HRL_ALPHA_TEST
 	if (alpha < 0.5) discard;
@@ -86,16 +87,15 @@ void main()
 #if !defined(HRL_FOLIAGE) && !defined(HRL_LANDSCAPE)
 	s.baseColor *= unpackUnorm4x8(vTint).rgb;
 #endif
-	float roughness = SampleLinear(mat.tex0.z, vUV).r;
-	if ((flags & MAT_ROUGHNESS_INVERT) != 0u) roughness = 1.0 - roughness;
-	if ((flags & MAT_ROUGHNESS_VALUE) != 0u) roughness = mat.params.x;
-	s.roughness = roughness;
-	float metallic = (flags & MAT_METALLIC_VALUE) != 0u ? mat.params.y : SampleLinear(mat.tex0.w, vUV).r;
+	s.roughness = MaterialRoughness(mat, SampleLinear(mat.tex0.z, uv));
+	float metallic = MaterialMetallic(mat, SampleLinear(mat.tex0.w, uv));
 	s.metallic = clamp(metallic, 0.0, 1.0);
-	s.specular = (flags & MAT_SPECULAR_VALUE) != 0u ? mat.params.z : SampleLinear(mat.tex1.z, vUV).r;
-	s.ao = SampleLinear(mat.tex1.x, vUV).r;
-	s.emissive = mat.emissive.rgb * SampleSRGB(mat.tex1.w, vUV).rgb;
-	s.transmission = 0.0;
+	s.specular = (flags & MAT_SPECULAR_VALUE) != 0u ? mat.params.z : SampleLinear(mat.tex1.z, uv).r;
+	s.ao = SampleLinear(mat.tex1.x, uv).r;
+	s.emissive = mat.emissive.rgb * SampleSRGB(mat.tex1.w, uv).rgb;
+	s.transmission = mat.factors.z;
+	s.clearCoat = mat.detail.y;
+	s.clearCoatRoughness = mat.detail.z;
 
 	// Geometric normal and tangent frame.
 #ifdef HRL_LANDSCAPE
@@ -127,12 +127,13 @@ void main()
 	s.shadowPosition = vRestPos;
 #ifdef HRL_ALPHA_TEST
 	// Leaves: some light passes through.
-	s.transmission = 0.4;
+	s.transmission = max(s.transmission, 0.4);
 #endif
 #endif
 
 	// Normal map. A degenerate tangent keeps the geometric normal.
-	vec3 nt = SampleLinear(mat.tex0.y, vUV).xyz * 2.0 - 1.0;
+	vec3 nt = SampleLinear(mat.tex0.y, uv).xyz * 2.0 - 1.0;
+	nt.xy *= mat.detail.x;
 	vec3 T = tangent - N * dot(N, tangent);
 	if (dot(T, T) > 1e-8)
 	{
@@ -142,6 +143,14 @@ void main()
 		N = normalize(T * nt.x + B * nt.y + N * nt.z);
 	}
 	s.normal = N;
+	// Normals that vary inside a pixel widen the highlight instead of
+	// flickering (specular anti-aliasing, Tokuyoshi and Kaplanyan 2019).
+	{
+		vec3 du = dFdx(N), dv = dFdy(N);
+		float kernel = min(0.5 * (dot(du, du) + dot(dv, dv)), 0.18);
+		float a2 = s.roughness * s.roughness;
+		s.roughness = sqrt(sqrt(clamp(a2 * a2 + kernel, 0.0, 1.0)));
+	}
 
 #ifdef HRL_CUSTOM_SURFACE
 	// ShadedSurface function of the application, given the built-in surface.
