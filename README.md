@@ -16,6 +16,14 @@ Rendered by the Vulkan backend, see [docs/PHOTOREALISM.md](docs/PHOTOREALISM.md)
 |-|-|
 |<img src="./docs/assets/screenshots/photoreal_room.jpg" alt="Living room" width="450">|<img src="./docs/assets/screenshots/photoreal_forest.jpg" alt="Forest" width="450">|
 
+|Village (`hrl_vulkan_village`)|Piazza (`--view 4`)|
+|-|-|
+|<img src="./docs/assets/screenshots/photoreal_village.jpg" alt="Village" width="450">|<img src="./docs/assets/screenshots/photoreal_piazza.jpg" alt="Piazza" width="450">|
+
+|Heaven style (`hrl_vulkan_heaven`)|Editor (`hrl_editor`)|
+|-|-|
+|<img src="./docs/assets/screenshots/heaven.jpg" alt="Heaven" width="450">|<img src="./docs/assets/screenshots/editor.jpg" alt="Editor" width="450">|
+
 A few screenshots showcasing HRL's rendering and debug capabilities:
 
 |Debug shape|Density|Gizmo|
