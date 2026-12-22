@@ -79,10 +79,25 @@ jobs:
         run: cmake -S . -B build -A x64 -DHRL_ENABLE_VULKAN=ON -DHRL_BUILD_EXAMPLES=ON -DHRL_BUILD_TESTS=ON -DHRL_EXAMPLES_FETCH_ASSETS=OFF
       - name: Build
         run: cmake --build build --config Release --parallel
+      # The archive runs as it is: the models are next to the examples.
+      - name: Cache the models of the examples
+        uses: actions/cache@v4
+        with:
+          path: build/bin/Release/assets
+          key: example-assets-${{ hashFiles('examples/assets.json') }}
+          restore-keys: example-assets-
+      - name: Models of the examples
+        shell: bash
+        run: |
+          cp examples/fetch_assets.py examples/assets.json build/bin/Release/
+          python build/bin/Release/fetch_assets.py
       - uses: actions/upload-artifact@v4
         with:
           name: hrl-windows-x64
           path: |
+            build/bin/Release/assets
+            build/bin/Release/assets.json
+            build/bin/Release/fetch_assets.py
             build/bin/Release/*.dll
             build/bin/Release/*.exe
             build/lib/Release/*.lib
