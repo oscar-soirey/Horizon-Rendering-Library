@@ -55,6 +55,7 @@ void DestroySceneTargets(SceneGPU& s)
 	dev.DestroyImage(s.history[0]);
 	dev.DestroyImage(s.history[1]);
 	s.historyValid = false;
+	DestroyRayHistory(s.rays);
 }
 
 // History images of the temporal anti-aliasing, at the size of the scene.
@@ -494,7 +495,7 @@ RayScene CollectRayScene(const hrl_scene_t* scene, SceneData& data, const HRL_Sc
 {
 	RayScene out;
 	out.table.push_back({0u, 0, 0xFFFFFFFFu, 0u}); // entry 0: opaque geometry
-	CollectLandscapeRayInstances(scene, out.instances);
+	CollectLandscapeRayInstances(scene, data, frame, out);
 	for (const DrawItem& item : data.items)
 	{
 		const uint32_t bucket = ItemBucket(data, item);
@@ -794,6 +795,9 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 	UpdateSceneData(gpu.data, frame);
 	SceneData& data = gpu.data;
 	const bool rayTracedShadows = R.rtShadows && dev.caps.rayQuery;
+	const bool rayGI = dev.caps.rayQuery && scene->global_illumination_enabled &&
+		scene->global_illumination_method == HRL_GI_RAY_TRACING && scene->debug_view == HRL_DEBUG_VIEW_NONE;
+	const bool traceRays = rayTracedShadows || rayGI; // the acceleration structure is needed
 	const LightSetup lighting = PackLights(scene, rayTracedShadows);
 	if (lighting.shadowResolution)
 		EnsureShadowMaps(lighting.shadowResolution, kCascades + (uint32_t)lighting.spotShadowLights.size());
@@ -947,9 +951,9 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 	// The shaders always declare the acceleration structure: keep a valid one
 	// bound, but only rebuild it when shadow rays are actually traced.
 	Tlas& tlas = gpu.tlas[dev.FrameNumber() % kFramesInFlight];
-	if (dev.caps.rayQuery && (rayTracedShadows || !tlas.handle))
+	if (dev.caps.rayQuery && (traceRays || !tlas.handle))
 	{
-		if (rayTracedShadows)
+		if (traceRays)
 		{
 			// Foliage near the first camera of the scene.
 			glm::vec3 camera(0.f);
@@ -961,6 +965,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		graph.AddPass("tlas build", [&tlas](VkCommandBuffer c) { RecordTlasBuild(c, tlas); });
 	}
 
+	const RayFrame rays = BeginRayLighting(graph, gpu, rayGI, rayGI && R.settings.reflections);
 	const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	VkClearColorValue noObject{};
 	noObject.uint32[0] = kNoObject;
@@ -1055,6 +1060,8 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		if (hasEnvironment) flags |= ViewFlagIBL;
 		if (rayTracedShadows) flags |= ViewFlagRTShadows;
 		if (R.settings.soft_shadows) flags |= ViewFlagSoftShadows;
+		if (rays.diffuse) flags |= ViewFlagRayGI;
+		if (rays.reflections) flags |= ViewFlagReflections;
 		if (scene->fog.enabled) flags |= ViewFlagFog | (scene->fog.mode != HRL_FOG_LINEAR ? ViewFlagFogExp : 0u);
 		uint32_t debugView = 0;
 		if (scene->debug_view == HRL_DEBUG_VIEW_UNLIT) debugView = 1;
@@ -1528,12 +1535,27 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 			}
 		}
 
+		// ---- Ray traced indirect light ----
+		RayViewInput rayInput;
+		rayInput.x = vx; rayInput.y = vy; rayInput.w = vw; rayInput.h = vh;
+		rayInput.viewSet = viewSet;
+		rayInput.depth = depth;
+		rayInput.normal = gbufferNormal;
+		rayInput.motion = gbufferMotion;
+		rayInput.shadows = shadows;
+		rayInput.pointShadows = pointShadows;
+		if (hasMedia) { rayInput.media[0] = mediaIntegrated; rayInput.media[1] = mediaVisibility; }
+		const RayLight rayLight = AddRayLighting(graph, gpu, rays, rayInput, vi == 0);
+
 		// ---- Indirect light of the opaque surfaces, from the G-buffer ----
 		{
-			const VkImageView views[5] = {gpu.depth.view, graph.GetImage(gbufferNormal).view, graph.GetImage(gbufferDiffuse).view,
-				graph.GetImage(gbufferSpecular).view, ao ? graph.GetImage(ao).view : R.white.image.view};
-			const VkSampler samplers[5] = {R.pointClamp, R.pointClamp, R.pointClamp, R.pointClamp, R.linearClamp};
-			if (const VkDescriptorSet set = MakeSamplerSet(R.indirectSetLayout, views, 5, samplers))
+			auto viewOr = [&](FrameGraph::Handle h) { return h ? graph.GetImage(h).view : R.black.image.view; };
+			const VkImageView views[8] = {gpu.depth.view, graph.GetImage(gbufferNormal).view, graph.GetImage(gbufferDiffuse).view,
+				graph.GetImage(gbufferSpecular).view, ao ? graph.GetImage(ao).view : R.white.image.view,
+				viewOr(rayLight.diffuse), viewOr(rayLight.geometry), viewOr(rayLight.reflection)};
+			const VkSampler samplers[8] = {R.pointClamp, R.pointClamp, R.pointClamp, R.pointClamp, R.linearClamp, R.pointClamp, R.pointClamp, R.pointClamp};
+			const glm::vec4 indirectParams(std::max(scene->global_illumination_intensity, 0.f), R.settings.reflection_max_roughness, 0.f, 0.f);
+			if (const VkDescriptorSet set = MakeSamplerSet(R.indirectSetLayout, views, 8, samplers))
 			{
 				auto& pass = graph.AddPass("indirect light", [=](VkCommandBuffer c)
 				{
@@ -1541,12 +1563,15 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 					vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.indirectPipeline);
 					const VkDescriptorSet sets[3] = {viewSet, R.bindlessSet, set};
 					vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.indirectLayout, 0, 3, sets, 0, nullptr);
+					vkCmdPushConstants(c, R.indirectLayout, VF, 0, sizeof(indirectParams), &indirectParams);
 					vkCmdDraw(c, 3, 1, 0, 0);
 				});
 				pass.Use(depth, Access::Sampled).Use(gbufferNormal, Access::Sampled).Use(gbufferDiffuse, Access::Sampled)
 				  .Use(gbufferSpecular, Access::Sampled).Use(shadows, Access::Sampled).Use(pointShadows, Access::Sampled)
 				  .Color(hdr, VK_ATTACHMENT_LOAD_OP_LOAD);
 				if (ao) pass.Use(ao, Access::Sampled);
+				for (FrameGraph::Handle h : {rayLight.diffuse, rayLight.geometry, rayLight.reflection})
+					if (h) pass.Use(h, Access::Sampled);
 				useMedia(pass);
 				if (voxelLight.active) pass.Use(voxelLight.image, Access::Sampled);
 			}
@@ -1931,6 +1956,7 @@ void SetRenderSettings(const HRL_VulkanRenderSettings& settings)
 {
 	R.settings = settings;
 	R.settings.ambient_occlusion_radius = glm::clamp(settings.ambient_occlusion_radius, 0.01f, 100.f);
+	R.settings.reflection_max_roughness = glm::clamp(settings.reflection_max_roughness, 0.05f, 1.f);
 	R.settings.ambient_occlusion_intensity = glm::clamp(settings.ambient_occlusion_intensity, 0.f, 8.f);
 }
 void SetOcclusionCulling(bool enabled) { R.occlusionCulling = enabled; }

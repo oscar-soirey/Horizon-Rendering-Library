@@ -295,7 +295,7 @@ void PrepareLandscapes(const hrl_scene_t* scene, FrameGraph& graph)
 	});
 }
 
-void CollectLandscapeRayInstances(const hrl_scene_t* scene, std::vector<VkAccelerationStructureInstanceKHR>& out)
+void CollectLandscapeRayInstances(const hrl_scene_t* scene, SceneData& data, const HRL_SceneFrame& frame, RayScene& out)
 {
 	for (const auto& [id, l] : scene->landscapes)
 	{
@@ -307,7 +307,10 @@ void CollectLandscapeRayInstances(const hrl_scene_t* scene, std::vector<VkAccele
 		inst.mask = 0xFF;
 		inst.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
 		inst.accelerationStructureReference = it->second.blas.address;
-		out.push_back(inst);
+		// Its triangles are not in the pools: rays shade it with the mean colour of its material.
+		inst.instanceCustomIndex = (uint32_t)out.table.size() & 0xFFFFFFu;
+		out.table.push_back({0u, 0, MaterialIndex(data, frame, l->material_), 0u});
+		out.instances.push_back(inst);
 	}
 }
 

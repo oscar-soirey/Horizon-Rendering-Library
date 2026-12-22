@@ -17,6 +17,8 @@
 #define VIEW_FLAG_FOG 4u
 #define VIEW_FLAG_FOG_EXP 8u
 #define VIEW_FLAG_SOFT_SHADOWS 16u
+#define VIEW_FLAG_RAY_GI 32u          // ray traced diffuse light (indirect.frag)
+#define VIEW_FLAG_REFLECTIONS 64u     // traced reflections
 
 // Near and far planes of the spot and point light shadow maps.
 #define SPOT_SHADOW_NEAR 0.1

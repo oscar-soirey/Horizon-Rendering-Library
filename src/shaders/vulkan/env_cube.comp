@@ -14,6 +14,7 @@ layout(push_constant) uniform Push
 	vec4 bottom;
 	uint useTexture;
 	float lod;       // source mip matching the cube texel footprint
+	float maxRadiance; // the sun of an HDR sky is given by the directional light, not by the cube
 } pc;
 
 void main()
@@ -28,5 +29,6 @@ void main()
 	else
 		color = dir.y >= 0.0 ? mix(pc.horizon.rgb, pc.top.rgb, clamp(dir.y, 0.0, 1.0))
 		                     : mix(pc.horizon.rgb, pc.bottom.rgb, clamp(-dir.y, 0.0, 1.0));
+	color *= min(1.0, pc.maxRadiance / max(max(color.r, max(color.g, color.b)), 1e-4));
 	imageStore(uCube, id, vec4(color, 1.0));
 }

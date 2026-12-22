@@ -230,6 +230,13 @@ if(HRL_ENABLE_VULKAN)
     hrl_vk_shader(fxaa_frag        fxaa.frag)
     hrl_vk_shader(taa_frag         taa.frag)
     hrl_vk_shader(indirect_frag    indirect.frag)
+    hrl_vk_shader(ray_geometry_frag ray_geometry.frag)
+    hrl_vk_shader(ray_gi_frag      ray_gi.frag HRL_RAY_QUERY)
+    hrl_vk_shader(ray_reflections_frag ray_reflections.frag HRL_RAY_QUERY)
+    hrl_vk_shader(ray_temporal_frag ray_temporal.frag)
+    hrl_vk_shader(ray_temporal_refl_frag ray_temporal.frag HRL_REFLECTION)
+    hrl_vk_shader(ray_filter_frag  ray_filter.frag)
+    hrl_vk_shader(ray_filter_refl_frag ray_filter.frag HRL_REFLECTION)
     hrl_vk_shader(ao_frag          ao.frag)
     hrl_vk_shader(ao_filter_frag   ao_filter.frag)
     hrl_vk_shader(post_gl_vert     post_gl.vert)
@@ -352,6 +359,7 @@ if(HRL_ENABLE_VULKAN)
         src/backend/vulkan/vk_vfx.cpp
         src/backend/vulkan/vk_voxel.cpp
         src/backend/vulkan/vk_gi.cpp
+        src/backend/vulkan/vk_ray_lighting.cpp
         src/backend/vulkan/vk_render_pipeline.cpp
         src/backend/vulkan/vulkan_backend.cpp
     )

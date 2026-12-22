@@ -62,12 +62,17 @@ void VK_Resize(int width, int height)
 	if (width > 0 && height > 0) hrlvk::RendererResize((uint32_t)width, (uint32_t)height);
 }
 
+int VK_GISupported(int method)
+{
+	return method == HRL_GI_DDGI || (method == HRL_GI_RAY_TRACING && hrlvk::RayTracingSupported()) ? HRL_TRUE : HRL_FALSE;
+}
+
 void VK_RenderSceneFrame(const HRL_SceneFrame& frame)
 {
 	if (const hrl_scene_t* scene = frame.scene)
 	{
-		if (scene->global_illumination_enabled && scene->global_illumination_method != HRL_GI_DDGI)
-			Unsupported("this global illumination method (HRL_GI_DDGI is the one available)");
+		if (scene->global_illumination_enabled && VK_GISupported((int)scene->global_illumination_method) == HRL_FALSE)
+			Unsupported("this global illumination method (HRL_GI_DDGI, and HRL_GI_RAY_TRACING with ray tracing hardware, are the ones available)");
 	}
 	hrlvk::RendererRenderScene(frame);
 }
@@ -201,8 +206,10 @@ void VK_EnablePicking(HRL_id, int) {} // the object id buffer is always rendered
 // No MSAA with Vulkan: more than one sample selects the temporal anti-aliasing.
 void VK_SetAntialiasing(int samples) { hrlvk::SetAntiAliasing(samples > 1 ? HRL_VULKAN_AA_TAA : HRL_VULKAN_AA_NONE); }
 // Global illumination: the probe volume (vk_gi.cpp).
-int VK_GISupported(int method) { return method == HRL_GI_DDGI ? HRL_TRUE : HRL_FALSE; }
-uint32_t VK_GIMethods() { return 1u << (unsigned)HRL_GI_DDGI; }
+uint32_t VK_GIMethods()
+{
+	return (1u << (unsigned)HRL_GI_DDGI) | (hrlvk::RayTracingSupported() ? 1u << (unsigned)HRL_GI_RAY_TRACING : 0u);
+}
 } // namespace
 
 HRL_vtable GetVulkanBackend()

@@ -49,8 +49,8 @@ void WriteBindless(const Texture& t)
 }
 
 // Instance of the scene acceleration structure. Alpha tested geometry is
-// marked non-opaque: shadow rays test its texture (lighting.glsl) through its
-// entry in `table`.
+// marked non-opaque: shadow rays test its texture (lighting.glsl). Its entry in
+// `table` gives the triangles and the material to the rays that hit it.
 void AddRayInstance(RayScene& out, const glm::mat4& model, const MeshGPU& gpu, uint32_t material, bool masked)
 {
 	VkAccelerationStructureInstanceKHR inst{};
@@ -58,12 +58,9 @@ void AddRayInstance(RayScene& out, const glm::mat4& model, const MeshGPU& gpu, u
 	std::memcpy(&inst.transform, &t, sizeof(inst.transform));
 	inst.mask = 0xFF;
 	inst.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-	if (masked)
-	{
-		inst.flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
-		inst.instanceCustomIndex = (uint32_t)out.table.size() & 0xFFFFFFu;
-		out.table.push_back({gpu.lods[0].firstIndex, (int32_t)gpu.lods[0].vertexOffset, material, 0u});
-	}
+	if (masked) inst.flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+	inst.instanceCustomIndex = (uint32_t)out.table.size() & 0xFFFFFFu;
+	out.table.push_back({gpu.lods[0].firstIndex, (int32_t)gpu.lods[0].vertexOffset, material, kRtGeometryInPool});
 	inst.accelerationStructureReference = gpu.blas.address;
 	out.instances.push_back(inst);
 }

@@ -891,8 +891,8 @@ bool CreatePipelines()
 	{
 		// Indirect light: G-buffer -> added to the HDR image.
 		std::vector<VkDescriptorSetLayoutBinding> b;
-		for (uint32_t i = 0; i < 5; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
-		// The AO passes use the first bindings only.
+		for (uint32_t i = 0; i < 8; ++i) b.push_back({i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+		// Only the inputs of each pass are written.
 		const std::vector<VkDescriptorBindingFlags> partial(b.size(), VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT);
 		R.indirectSetLayout = MakeSetLayout(b, partial.data());
 		if (!R.indirectSetLayout) return false;
@@ -911,6 +911,22 @@ bool CreatePipelines()
 		d.fs = &hrl_vk_ao_filter_frag;
 		R.aoFilterPipeline = MakeGraphicsPipeline(d);
 		if (!R.indirectPipeline || !R.aoPipeline || !R.aoFilterPipeline) return false;
+		if (rq)
+		{
+			R.raySetLayout = R.indirectSetLayout;
+			R.rayLayout = R.indirectLayout;
+			d.colorFormats = {kHdrFormat};
+			struct { VkPipeline* pipeline; const HRL_VkShaderBlob* fs; } rays[] = {
+				{&R.rayGeometryPipeline, &hrl_vk_ray_geometry_frag}, {&R.rayGIPipeline, &hrl_vk_ray_gi_frag},
+				{&R.rayReflectionPipeline, &hrl_vk_ray_reflections_frag},
+				{&R.rayTemporalPipeline, &hrl_vk_ray_temporal_frag}, {&R.rayTemporalReflectionPipeline, &hrl_vk_ray_temporal_refl_frag},
+				{&R.rayFilterPipeline, &hrl_vk_ray_filter_frag}, {&R.rayFilterReflectionPipeline, &hrl_vk_ray_filter_refl_frag}};
+			for (auto& r : rays)
+			{
+				d.fs = r.fs;
+				if (!(*r.pipeline = MakeGraphicsPipeline(d))) return false;
+			}
+		}
 	}
 	const VkDescriptorSetLayoutBinding skinBindings[3] = {
 		{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},

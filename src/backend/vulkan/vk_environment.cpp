@@ -105,6 +105,9 @@ void RecordEnvironment(VkCommandBuffer cmd, SceneGPU& gpu, const hrl_scene_t* sc
 	push.horizon = glm::vec4(scene->sky_horizon_color, 1.f);
 	push.bottom = glm::vec4(scene->sky_bottom_color, 1.f);
 	push.texture = source != HRL_INVALID_ID ? 1u : 0u;
+	push.maxRadiance = 1e4f;
+	for (const auto& [id, light] : scene->lights)
+		if (light && light->type_ == HRL_DIRECTIONAL_LIGHT && light->intensity_ > 0.f) push.maxRadiance = 16.f;
 	VkImageView equirect = R.white.srgbView;
 	VkSampler equirectSampler = GetTextureSampler(HRL_FILTER_TRILINEAR, HRL_FILTER_LINEAR);
 	if (source != HRL_INVALID_ID)

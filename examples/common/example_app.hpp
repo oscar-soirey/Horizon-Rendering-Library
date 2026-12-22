@@ -239,7 +239,13 @@ inline bool ParseOptions(int argc, char** argv, App& app)
 	return false;
 }
 
-inline void SetRayTracing(bool enabled) { HRL_Vulkan_SetRayTracedShadows(enabled ? HRL_TRUE : HRL_FALSE); }
+// Ray traced shadows, global illumination and reflections, or shadow maps and environment light.
+inline void SetRayTracing(const App& app, bool enabled)
+{
+	HRL_Vulkan_SetRayTracedShadows(enabled ? HRL_TRUE : HRL_FALSE);
+	HRL_SetGlobalIlluminationMethod(app.scene, enabled ? HRL_GI_RAY_TRACING : HRL_GI_NONE);
+	HRL_SetGlobalIlluminationEnabled(app.scene, enabled ? HRL_TRUE : HRL_FALSE);
+}
 
 inline void Start(App& app, const std::function<void(App&)>& build)
 {
@@ -250,7 +256,7 @@ inline void Start(App& app, const std::function<void(App&)>& build)
 	if (app.options.cameraSet) { const HRL_id id = app.camera.id; app.camera = chosen; app.camera.id = id; }
 	app.camera.Apply();
 	HRL_WaitForAllAsyncResources();
-	SetRayTracing(app.options.rayTracing && HRL_Vulkan_IsRayTracingSupported());
+	SetRayTracing(app, app.options.rayTracing && HRL_Vulkan_IsRayTracingSupported());
 }
 
 inline int RunOffscreen(App& app, const std::function<void(App&)>& build)
@@ -349,7 +355,7 @@ inline int RunWindow(const char* title, App& app, const std::function<void(App&)
 
 		if (down(GLFW_KEY_R) && !rWasDown && HRL_Vulkan_IsRayTracingSupported())
 		{
-			SetRayTracing(!HRL_Vulkan_GetRayTracedShadows());
+			SetRayTracing(app, !HRL_Vulkan_GetRayTracedShadows());
 			std::printf("ray tracing: %s\n", HRL_Vulkan_GetRayTracedShadows() ? "on" : "off");
 		}
 		rWasDown = down(GLFW_KEY_R);

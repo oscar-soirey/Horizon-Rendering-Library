@@ -73,7 +73,7 @@ struct MaterialData
 	glm::vec4 detail{1.f, 0.f, 0.f, 1.f}, factors{1.f, 1.f, 0.f, 0.f};
 };
 struct LightData { glm::vec4 position, direction, color, spot, shape; };
-struct SkyPush { glm::mat4 rotation; glm::vec4 top, horizon, bottom; uint32_t texture; float lod; };
+struct SkyPush { glm::mat4 rotation; glm::vec4 top, horizon, bottom; uint32_t texture; float lod; float maxRadiance; };
 
 // GPU culling (see cull.comp / cull_common.glsl).
 constexpr uint32_t kCulledBuckets = 4; // opaque and masked buckets; translucent ones are sorted on the CPU
@@ -100,7 +100,7 @@ struct CullView
 constexpr uint32_t kStateVisibleShift = 8; // State bits 8.. : visible last frame, one per viewport
 struct FilterPush { float roughness; float envResolution; uint32_t mode; uint32_t sampleCount; };
 
-enum : uint32_t { ViewFlagIBL = 1, ViewFlagRTShadows = 2, ViewFlagFog = 4, ViewFlagFogExp = 8, ViewFlagSoftShadows = 16 };
+enum : uint32_t { ViewFlagIBL = 1, ViewFlagRTShadows = 2, ViewFlagFog = 4, ViewFlagFogExp = 8, ViewFlagSoftShadows = 16, ViewFlagRayGI = 32, ViewFlagReflections = 64 };
 enum : uint32_t { MatRoughnessValue = 1, MatMetallicValue = 2, MatSpecularValue = 4, MatOpacityValue = 8,
 	MatRoughnessInvert = 16, MatAlphaInvert = 32, MatRoughnessG = 64, MatMetallicB = 128 };
 
@@ -342,7 +342,8 @@ struct FoliageDraw
 
 // Ray traced shadows: instances of the acceleration structure and the
 // geometry of its alpha tested entries (RtGeometry in lighting.glsl).
-struct RtGeometry { uint32_t firstIndex; int32_t vertexOffset; uint32_t material, pad; };
+struct RtGeometry { uint32_t firstIndex; int32_t vertexOffset; uint32_t material, flags; };
+constexpr uint32_t kRtGeometryInPool = 1; // RT_GEOMETRY_IN_POOL of ray_common.glsl
 struct RayScene
 {
 	std::vector<VkAccelerationStructureInstanceKHR> instances;
@@ -413,6 +414,17 @@ struct HzbImage
 constexpr uint32_t kTaaSamples = 8;
 enum class AntiAliasing : uint32_t { None = 0, Fxaa = 1, Taa = 2 };
 
+// Ray traced light kept from a frame to the next (vk_ray_lighting.cpp).
+struct RayHistory
+{
+	Image diffuse[2];     // half resolution: irradiance / pi, frames accumulated
+	Image reflection[2];  // full resolution
+	Image geometry[2];    // half resolution: normal, view depth
+	uint32_t index = 0;   // written last
+	bool valid = false, hasDiffuse = false, hasReflections = false;
+	uint64_t lastFrame = 0;
+};
+
 struct SceneGPU
 {
 	bool onScreen = false;
@@ -427,6 +439,7 @@ struct SceneGPU
 	uint32_t historyIndex = 0;
 	bool historyValid = false;
 	std::unordered_map<HRL_id, glm::mat4> previousViewProj;
+	RayHistory rays;
 	Environment env;
 	Tlas tlas[kFramesInFlight];
 	SceneData data;
@@ -467,7 +480,7 @@ struct State
 	bool occlusionCulling = true;
 	float shadowDistance = 150.f;
 	AntiAliasing antiAliasing = AntiAliasing::Fxaa;
-	HRL_VulkanRenderSettings settings{1, 0.8f, 1.f, 1};
+	HRL_VulkanRenderSettings settings{1, 0.8f, 1.f, 1, 1, 0.5f, 2};
 
 	// Layouts / pipelines
 	VkDescriptorSetLayout viewLayout = VK_NULL_HANDLE;
@@ -539,6 +552,12 @@ struct State
 	VkDescriptorSetLayout indirectSetLayout = VK_NULL_HANDLE;
 	VkPipelineLayout indirectLayout = VK_NULL_HANDLE;
 	VkPipeline indirectPipeline = VK_NULL_HANDLE;
+	// Ray traced global illumination and reflections (vk_ray_lighting.cpp).
+	VkDescriptorSetLayout raySetLayout = VK_NULL_HANDLE;
+	VkPipelineLayout rayLayout = VK_NULL_HANDLE;
+	VkPipeline rayGeometryPipeline = VK_NULL_HANDLE, rayGIPipeline = VK_NULL_HANDLE, rayReflectionPipeline = VK_NULL_HANDLE;
+	VkPipeline rayTemporalPipeline = VK_NULL_HANDLE, rayTemporalReflectionPipeline = VK_NULL_HANDLE;
+	VkPipeline rayFilterPipeline = VK_NULL_HANDLE, rayFilterReflectionPipeline = VK_NULL_HANDLE;
 	VkPipeline aoPipeline = VK_NULL_HANDLE, aoFilterPipeline = VK_NULL_HANDLE;
 	// Custom shaders and custom post-processes.
 	std::unordered_map<HRL_id, CustomShader> customShaders;
@@ -699,7 +718,7 @@ void DestroyHzb(HzbImage& hzb);
 // ---- vk_landscape.cpp --------------------------------------------------------
 // Uploads the changed heights of the landscapes of a scene (adds a pass).
 void PrepareLandscapes(const hrl_scene_t* scene, FrameGraph& graph);
-void CollectLandscapeRayInstances(const hrl_scene_t* scene, std::vector<VkAccelerationStructureInstanceKHR>& out);
+void CollectLandscapeRayInstances(const hrl_scene_t* scene, SceneData& data, const HRL_SceneFrame& frame, RayScene& out);
 // One per landscape: uniform data for a camera (the LOD of every view of a viewport follows its camera).
 std::vector<LandscapeDraw> PrepareLandscapeDraws(const hrl_scene_t* scene, SceneData& data,
 	const HRL_SceneFrame& frame, const glm::vec3& camera);
@@ -891,6 +910,28 @@ FrameGraph::Handle AddRenderPasses(FrameGraph& graph, const HRL_SceneFrame& fram
 void EndRenderPassFrame(HRL_id sceneId, HRL_id viewportId);
 void ReleaseUnusedRenderTargets();
 void ShutdownRenderPipeline();
+
+// ---- vk_ray_lighting.cpp ------------------------------------------------------
+// Images of the frame: one call per scene, then one AddRayLighting per viewport.
+struct RayFrame
+{
+	bool diffuse = false, reflections = false, historyValid = false;
+	FrameGraph::Handle geometry = 0, previousGeometry = 0;
+	FrameGraph::Handle diffuseHistory = 0, previousDiffuse = 0, reflectionHistory = 0, previousReflection = 0;
+	FrameGraph::Handle diffuseWork[2]{}, reflectionWork[2]{};
+};
+RayFrame BeginRayLighting(FrameGraph& graph, SceneGPU& gpu, bool diffuse, bool reflections);
+struct RayViewInput
+{
+	float x = 0.f, y = 0.f, w = 1.f, h = 1.f; // viewport in the scene image, origin top-left
+	VkDescriptorSet viewSet = VK_NULL_HANDLE;
+	FrameGraph::Handle depth = 0, normal = 0, motion = 0, shadows = 0, pointShadows = 0;
+	FrameGraph::Handle media[2]{}; // participating media bound by the view set, 0 : none
+};
+// 0 : not traced. geometry : normals and depths of the half resolution diffuse light.
+struct RayLight { FrameGraph::Handle diffuse = 0, geometry = 0, reflection = 0; };
+RayLight AddRayLighting(FrameGraph& graph, SceneGPU& gpu, const RayFrame& frame, const RayViewInput& view, bool firstViewport);
+void DestroyRayHistory(RayHistory& history);
 
 // ---- vk_overlay.cpp ----------------------------------------------------------
 struct OverlayView

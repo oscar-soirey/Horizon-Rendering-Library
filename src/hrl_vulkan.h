@@ -108,6 +108,13 @@ typedef struct HRL_VulkanRenderSettings {
     float ambient_occlusion_radius;    /**< World units (default 0.8). */
     float ambient_occlusion_intensity; /**< 1 : physical, more : darker (default 1). */
     int soft_shadows;                  /**< Penumbra following the size of the lights, HRL_SetLightSize (default 1). */
+    /**
+     * Ray traced reflections of the smooth surfaces. They need hardware ray
+     * tracing and HRL_GI_RAY_TRACING enabled on the scene (default 1).
+     */
+    int reflections;
+    float reflection_max_roughness;    /**< Rougher surfaces use the environment and the indirect light (default 0.5). */
+    int gi_bounces;                    /**< Rays per path of HRL_GI_RAY_TRACING, 1..4 (default 2). Further bounces come from the previous frames. */
 } HRL_VulkanRenderSettings;
 HRL_API void HRL_Vulkan_GetRenderSettings(HRL_VulkanRenderSettings* settings);
 HRL_API void HRL_Vulkan_SetRenderSettings(const HRL_VulkanRenderSettings* settings);

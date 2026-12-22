@@ -64,7 +64,7 @@ layout(set = 0, binding = 8) uniform accelerationStructureEXT uTlas;
 // Alpha tested shadow casters: their triangles are read to test the texture.
 layout(set = 0, binding = 9, std430) readonly buffer RtVertices { float rtVertices[]; };   // HRL_Vertex3D, 14 floats
 layout(set = 0, binding = 10, std430) readonly buffer RtIndices { uint rtIndices[]; };
-struct RtGeometry { uint firstIndex; int vertexOffset; uint material; uint pad; };
+struct RtGeometry { uint firstIndex; int vertexOffset; uint material; uint flags; }; // flags : RT_GEOMETRY_* of ray_common.glsl
 layout(set = 0, binding = 11, std430) readonly buffer RtGeometries { RtGeometry rtGeometries[]; };
 #endif
 // Raw depths of the shadow maps: distance of the occluders (soft shadows).
@@ -429,6 +429,15 @@ vec3 ShadeSurface(ShadedSurface s)
 	{
 		vec3 irradiance = texture(uIrradiance, N).rgb;
 		vec3 prefiltered = textureLod(uPrefiltered, reflect(-V, N), roughness * uView.envParams.x).rgb;
+#ifdef HRL_RAY_QUERY
+		// Ray traced light: a glass pane inside a room does not reflect the sky through the walls.
+		if ((uView.counts.y & VIEW_FLAG_RAY_GI) != 0u)
+		{
+			vec3 origin = s.position + N * (0.002 + 0.002 * length(s.position - uView.camPos.xyz));
+			prefiltered *= TraceShadow(origin, reflect(-V, N), 1e4);
+			irradiance *= TraceShadow(origin, N, 1e4);
+		}
+#endif
 		ambient += IndirectBRDF(N, V, diffuseColor, F0, roughness, irradiance, prefiltered) * uView.envParams.y;
 		if (s.clearCoat > 0.0)
 		{
