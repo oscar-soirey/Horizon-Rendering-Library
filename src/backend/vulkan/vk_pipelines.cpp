@@ -479,7 +479,8 @@ bool CreatePipelines()
 	R.tonemapSetLayout = MakeSetLayout({
 		{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
 		{1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-		{2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}); // grading
+		{2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, // grading
+		{3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}); // automatic exposure
 	if (!R.viewLayout || !R.bindlessLayout || !R.imageLayout || !R.samplerLayout || !R.tonemapSetLayout) return false;
 
 	R.sceneLayout = MakePipelineLayout({R.viewLayout, R.bindlessLayout}, VF, sizeof(SkyPush));
@@ -731,7 +732,13 @@ bool CreatePipelines()
 		d.layout = R.taaLayout;
 		d.colorFormats = {kHdrFormat};
 		R.taaPipeline = MakeGraphicsPipeline(d);
-		if (!R.fxaaPipeline || !R.taaPipeline) return false;
+		// Automatic exposure and depth of field: the first bindings of the same set.
+		d.fs = &hrl_vk_dof_frag;
+		R.dofPipeline = MakeGraphicsPipeline(d);
+		d.fs = &hrl_vk_exposure_frag;
+		d.colorFormats = {kExposureFormat};
+		R.exposurePipeline = MakeGraphicsPipeline(d);
+		if (!R.fxaaPipeline || !R.taaPipeline || !R.dofPipeline || !R.exposurePipeline) return false;
 		// Custom post-processes (pipelines made per shader by vk_custom.cpp).
 		R.postSetLayout = MakeSetLayout({
 			{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},

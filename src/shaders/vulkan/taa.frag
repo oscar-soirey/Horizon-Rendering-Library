@@ -21,6 +21,24 @@ vec3 FromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z
 // Tone mapped weights: one very bright sample does not dominate (no flicker).
 float Weight(vec3 c) { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
 
+// History read with a Catmull-Rom filter (5 bilinear taps): stays sharp while the camera moves.
+vec3 SampleHistory(vec2 uv)
+{
+	vec2 size = 1.0 / pc.params.xy;
+	vec2 p = uv * size, c = floor(p - 0.5) + 0.5, f = p - c;
+	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+	vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+	vec2 w12 = w1 + w2;
+	vec2 t0 = (c - 1.0) * pc.params.xy, t3 = (c + 2.0) * pc.params.xy, t12 = (c + w2 / w12) * pc.params.xy;
+	vec4 r = vec4(0.0);
+	r += vec4(textureLod(uHistory, vec2(t12.x, t0.y), 0.0).rgb, 1.0) * (w12.x * w0.y);
+	r += vec4(textureLod(uHistory, vec2(t0.x, t12.y), 0.0).rgb, 1.0) * (w0.x * w12.y);
+	r += vec4(textureLod(uHistory, t12, 0.0).rgb, 1.0) * (w12.x * w12.y);
+	r += vec4(textureLod(uHistory, vec2(t3.x, t12.y), 0.0).rgb, 1.0) * (w3.x * w12.y);
+	r += vec4(textureLod(uHistory, vec2(t12.x, t3.y), 0.0).rgb, 1.0) * (w12.x * w3.y);
+	return max(r.rgb / r.a, vec3(0.0));
+}
+
 void main()
 {
 	vec2 pixel = pc.rect.xy + vUV * pc.rect.zw;
@@ -58,7 +76,7 @@ void main()
 	bool inside = all(greaterThanEqual(vUV + velocity, vec2(0.0))) && all(lessThanEqual(vUV + velocity, vec2(1.0)));
 	if (!inside || previous.w <= 0.0) { outColor = vec4(current, 1.0); return; }
 
-	vec3 history = ToYCoCg(textureLod(uHistory, prevUV, 0.0).rgb);
+	vec3 history = ToYCoCg(SampleHistory(prevUV));
 	history = FromYCoCg(clamp(history, boxMin, boxMax));
 	// Faster convergence when the camera moves (less blur).
 	float speed = length(velocity * pc.rect.zw);

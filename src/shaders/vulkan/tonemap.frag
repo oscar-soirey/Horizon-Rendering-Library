@@ -18,8 +18,9 @@ layout(push_constant) uniform Push
 	float exposure;     // stops
 	uint encodeSRGB;    // 1 when the target is not an sRGB format
 	float bloom;        // share of the blurred image, 0 : off
-	uint toneMap;       // 0 : the image is only clamped (toneMappingEnabled = 0)
+	uint toneMap;       // 0 : the image is only clamped (toneMappingEnabled = 0), 1 : ACES, 2 : AgX, 3 : neutral
 } pc;
+layout(set = 0, binding = 3) uniform sampler2D uExposure; // automatic exposure (1 texel)
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 
@@ -32,6 +33,38 @@ vec3 RRTAndODTFit(vec3 v)
 	vec3 a = v * (v + 0.0245786) - 0.000090537;
 	vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
 	return a / b;
+}
+// AgX (Troy Sobotka), analytic fit by Benjamin Wrensch: highlights lose their
+// saturation progressively, as on film. Returns linear display values.
+vec3 AgX(vec3 color)
+{
+	const mat3 inset = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+		0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+	const mat3 outset = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+		-0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+	vec3 v = clamp((log2(max(inset * color, vec3(1e-10))) + 12.47393) / (4.026069 + 12.47393), 0.0, 1.0);
+	vec3 v2 = v * v, v4 = v2 * v2;
+	v = 15.5 * v4 * v2 - 40.14 * v4 * v + 31.96 * v4 - 6.868 * v2 * v + 0.4298 * v2 + 0.1191 * v - 0.00232;
+	// Contrast and saturation close to a photograph.
+	float luma = dot(v, vec3(0.2126, 0.7152, 0.0722));
+	v = pow(max(v, vec3(0.0)), vec3(1.18));
+	v = max(mix(vec3(luma > 0.0 ? pow(luma, 1.18) : 0.0), v, 1.18), vec3(0.0));
+	return pow(max(outset * v, vec3(0.0)), vec3(2.2));
+}
+// Khronos PBR neutral: keeps the base colours exactly (product visualisation).
+vec3 Neutral(vec3 color)
+{
+	const float start = 0.8 - 0.04, desaturation = 0.15;
+	float x = min(color.r, min(color.g, color.b));
+	float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+	color -= offset;
+	float peak = max(color.r, max(color.g, color.b));
+	if (peak < start) return color;
+	const float d = 1.0 - start;
+	float newPeak = 1.0 - d * d / (peak + d - start);
+	color *= newPeak / peak;
+	float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+	return mix(color, vec3(newPeak), g);
 }
 vec3 Encode(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 Decode(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -72,8 +105,11 @@ void main()
 			SceneColor(uv + vec2(0.0, -t.y)) + SceneColor(uv + vec2(0.0, t.y))) * 0.25;
 		color = max(vec3(0.0), color + (color - blur) * sharpen);
 	}
-	color *= exp2(pc.exposure) * uGrade.color.x;
-	color = pc.toneMap != 0u ? clamp(ACESOutput * RRTAndODTFit(ACESInput * color), 0.0, 1.0) : clamp(color, 0.0, 1.0);
+	color *= exp2(pc.exposure) * uGrade.color.x * texelFetch(uExposure, ivec2(0), 0).r;
+	if (pc.toneMap == 1u) color = ACESOutput * RRTAndODTFit(ACESInput * color);
+	else if (pc.toneMap == 2u) color = AgX(color);
+	else if (pc.toneMap == 3u) color = Neutral(color);
+	color = clamp(color, 0.0, 1.0);
 
 	// Display controls, applied to display values as on OpenGL.
 	if (uGrade.fadeColor.w > 0.5)

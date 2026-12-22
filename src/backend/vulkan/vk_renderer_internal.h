@@ -40,6 +40,7 @@ constexpr VkFormat kBloomFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
 constexpr uint32_t kMaxBloomLevels = 6;
 // Thin G-buffer of the opaque surfaces (gbuffer.glsl), attachments 2..5 of the
 // forward passes: normal and roughness, diffuse colour and AO, F0, object motion.
+constexpr VkFormat kExposureFormat = VK_FORMAT_R32_SFLOAT;
 constexpr VkFormat kAOFormat = VK_FORMAT_R8_UNORM;
 constexpr uint32_t kGBufferCount = 4;
 constexpr VkFormat kGBufferFormats[kGBufferCount] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
@@ -440,6 +441,11 @@ struct SceneGPU
 	bool historyValid = false;
 	std::unordered_map<HRL_id, glm::mat4> previousViewProj;
 	RayHistory rays;
+	// Automatic exposure: multiplier of the last frame and of this one (1 texel).
+	Image exposure[2];
+	uint32_t exposureIndex = 0;
+	bool exposureValid = false;
+	float exposureTime = 0.f;
 	Environment env;
 	Tlas tlas[kFramesInFlight];
 	SceneData data;
@@ -548,6 +554,7 @@ struct State
 	VkDescriptorSetLayout taaSetLayout = VK_NULL_HANDLE;
 	VkPipelineLayout taaLayout = VK_NULL_HANDLE;
 	VkPipeline taaPipeline = VK_NULL_HANDLE;
+	VkPipeline exposurePipeline = VK_NULL_HANDLE, dofPipeline = VK_NULL_HANDLE; // taaLayout
 	// Indirect light of the opaque surfaces, from the G-buffer (indirect.frag).
 	VkDescriptorSetLayout indirectSetLayout = VK_NULL_HANDLE;
 	VkPipelineLayout indirectLayout = VK_NULL_HANDLE;

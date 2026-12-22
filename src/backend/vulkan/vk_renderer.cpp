@@ -37,6 +37,8 @@ void DestroySceneResources(SceneGPU& s)
 	DestroyEnvironment(s.env);
 	for (Tlas& t : s.tlas) DestroyTlas(t);
 	for (HzbImage& h : s.hzb) DestroyHzb(h);
+	dev.DestroyImage(s.exposure[0]);
+	dev.DestroyImage(s.exposure[1]);
 	s.hzb.clear();
 	for (Buffer* b : {&s.instances, &s.records, &s.lodRanges, &s.state, &s.commands, &s.counts}) dev.DestroyBuffer(*b);
 	for (SceneGPU::Readback& rb : s.readback)
@@ -347,7 +349,10 @@ struct PostSettings
 {
 	float exposure = 0.f;
 	float bloom = 0.f; // share of the blurred image mixed into the scene, 0 : off
-	bool toneMap = true; // ACES, unless the material sets toneMappingEnabled to 0
+	uint32_t toneMap = 1; // 0 : none (toneMappingEnabled = 0), 1 : ACES, 2 : AgX, 3 : neutral ("toneMapper" + 1)
+	bool autoExposure = false;
+	float exposureMin = -8.f, exposureMax = 12.f, exposureSpeed = 2.f;
+	float focusDistance = 0.f, fStop = 2.8f; // depth of field, 0 : off
 	// Controls of the built-in post-process material (see tonemap.frag).
 	struct Grading { glm::vec4 color, tint, vignette, vignetteColor, grain, fadeColor, screen; } grading{
 		glm::vec4(1.f, 1.f, 1.f, 0.f), glm::vec4(1.f, 1.f, 1.f, 0.f), glm::vec4(0.f, 0.75f, 0.25f, 0.f),
@@ -370,7 +375,9 @@ PostSettings ScenePostSettings(const HRL_SceneFrame& frame)
 				// at strength 1 (the default of the post-process material).
 				post.bloom = glm::clamp(0.04f * MaterialFloat(m->second, "bloomStrength", 1.f), 0.f, 1.f);
 				auto toneMapping = m->second->intParams_.find("toneMappingEnabled");
-				if (toneMapping != m->second->intParams_.end()) post.toneMap = toneMapping->second != 0;
+				if (auto mapper = m->second->intParams_.find("toneMapper"); mapper != m->second->intParams_.end())
+					post.toneMap = (uint32_t)std::clamp(mapper->second, 0, 2) + 1u;
+				if (toneMapping != m->second->intParams_.end() && toneMapping->second == 0) post.toneMap = 0;
 				const HRL_Material* mat = m->second;
 				auto vec3Param = [mat](const char* name, glm::vec3 fallback)
 				{
@@ -382,6 +389,12 @@ PostSettings ScenePostSettings(const HRL_SceneFrame& frame)
 					auto it = mat->intParams_.find(name);
 					return it != mat->intParams_.end() && it->second != 0;
 				};
+				post.autoExposure = intParam("autoExposure");
+				post.exposureMin = MaterialFloat(mat, "exposureMin", post.exposureMin);
+				post.exposureMax = std::max(MaterialFloat(mat, "exposureMax", post.exposureMax), post.exposureMin);
+				post.exposureSpeed = std::max(MaterialFloat(mat, "exposureSpeed", post.exposureSpeed), 0.f);
+				post.focusDistance = std::max(MaterialFloat(mat, "focusDistance", 0.f), 0.f);
+				post.fStop = std::max(MaterialFloat(mat, "fStop", post.fStop), 0.1f);
 				PostSettings::Grading& g = post.grading;
 				g.color = glm::vec4(MaterialFloat(mat, "brightness", 1.f), MaterialFloat(mat, "contrast", 1.f),
 					MaterialFloat(mat, "saturation", 1.f), MaterialFloat(mat, "hueShift", 0.f));
@@ -1741,6 +1754,81 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 
 	// Tone mapping into the LDR scene image (FXAA: into a temporary image first).
 	const PostSettings post = ScenePostSettings(frame);
+	if (cleared && post.focusDistance > 0.f && !effectViews.empty())
+	{
+		// Depth of field of a 24 mm high sensor (full frame), one pass per viewport.
+		ImageDesc desc = hdrDesc;
+		desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		const FrameGraph::Handle blurred = graph.CreateTransient(desc, "depth of field");
+		const VkImageView views[2] = {graph.GetImage(resolved).view, gpu.depth.view};
+		const VkSampler samplers[2] = {R.pointClamp, R.pointClamp};
+		const VkDescriptorSet set = graph.GetImage(blurred).handle ? MakeSamplerSet(R.taaSetLayout, views, 2, samplers) : VK_NULL_HANDLE;
+		if (set)
+		{
+			struct LensPush { glm::vec4 rect, lens, proj; };
+			std::vector<LensPush> lenses;
+			for (const EffectView& v : effectViews)
+			{
+				const bool ortho = !v.viewport->camera_ || v.viewport->camera_->type_ != HRL_PERSPECTIVE;
+				const float focal = 0.012f * v.projGL[1][1]; // metres
+				const float focus = std::max(post.focusDistance, focal * 1.1f);
+				const float scale = ortho ? 0.f : 0.5f * focal * focal / (post.fStop * (focus - focal)) / 0.024f * v.h;
+				const Camera cam = MakeCamera(v.viewport->camera_, v.w, v.h);
+				lenses.push_back({glm::vec4(v.x, v.y, v.w, v.h), glm::vec4(focus, scale, std::min(v.h * 0.025f, 48.f), ortho ? 1.f : 0.f),
+					glm::vec4(cam.proj[2][2], cam.proj[3][2], 0.f, 0.f)});
+			}
+			graph.AddPass("depth of field", [=](VkCommandBuffer c)
+			{
+				vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.dofPipeline);
+				vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.taaLayout, 0, 1, &set, 0, nullptr);
+				for (const LensPush& lens : lenses)
+				{
+					SetViewport(c, lens.rect.x, lens.rect.y, lens.rect.z, lens.rect.w, false);
+					vkCmdPushConstants(c, R.taaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(lens), &lens);
+					vkCmdDraw(c, 3, 1, 0, 0);
+				}
+			}).Use(resolved, Access::Sampled).Use(depth, Access::Sampled).Color(blurred, VK_ATTACHMENT_LOAD_OP_CLEAR);
+			resolved = blurred;
+		}
+	}
+	// Automatic exposure, from the image before bloom.
+	FrameGraph::Handle exposure = 0;
+	if (cleared && post.autoExposure)
+	{
+		ImageDesc desc;
+		desc.format = kExposureFormat;
+		desc.width = desc.height = 1;
+		desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		bool ready = true;
+		for (Image& image : gpu.exposure) ready = ready && (image || dev.CreateImage(desc, image, "exposure"));
+		if (ready)
+		{
+			const float now = HRL_InternalRenderTimeSeconds();
+			const float adaptation = gpu.exposureValid ? 1.f - std::exp(-std::max(now - gpu.exposureTime, 0.f) * post.exposureSpeed) : 1.f;
+			const FrameGraph::Handle previous = graph.Import(gpu.exposure[gpu.exposureIndex]);
+			const FrameGraph::Handle target = graph.Import(gpu.exposure[gpu.exposureIndex ^ 1u]);
+			if (!gpu.exposureValid) graph.AddPass("exposure clear", nullptr).Color(previous, VK_ATTACHMENT_LOAD_OP_CLEAR);
+			const VkImageView views[2] = {graph.GetImage(resolved).view, graph.GetImage(previous).view};
+			const VkSampler samplers[2] = {R.linearClamp, R.pointClamp};
+			if (const VkDescriptorSet set = MakeSamplerSet(R.taaSetLayout, views, 2, samplers))
+			{
+				const glm::vec4 push(adaptation, post.exposureMin, post.exposureMax, (float)(dev.FrameNumber() % 64u));
+				graph.AddPass("automatic exposure", [=](VkCommandBuffer c)
+				{
+					SetViewport(c, 0, 0, 1, 1, false);
+					vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.exposurePipeline);
+					vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.taaLayout, 0, 1, &set, 0, nullptr);
+					vkCmdPushConstants(c, R.taaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+					vkCmdDraw(c, 3, 1, 0, 0);
+				}).Use(resolved, Access::Sampled).Use(previous, Access::Sampled).Color(target, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+				exposure = target;
+				gpu.exposureIndex ^= 1u;
+				gpu.exposureValid = true;
+				gpu.exposureTime = now;
+			}
+		}
+	}
+	else gpu.exposureValid = false;
 	const FrameGraph::Handle bloom = post.bloom > 0.f ? AddBloomPasses(graph, resolved, gpu.width, gpu.height) : resolved;
 	const bool fxaa = R.antiAliasing == AntiAliasing::Fxaa;
 	FrameGraph::Handle toneTarget = ldr;
@@ -1769,10 +1857,16 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		write.descriptorCount = 1;
 		write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 		write.pBufferInfo = &gradingInfo;
-		vkUpdateDescriptorSets(dev.device, 1, &write, 0, nullptr);
+		const VkDescriptorImageInfo exposureInfo{R.pointClamp, exposure ? graph.GetImage(exposure).view : R.white.image.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+		VkWriteDescriptorSet writes[2] = {write, write};
+		writes[1].dstBinding = 3;
+		writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		writes[1].pBufferInfo = nullptr;
+		writes[1].pImageInfo = &exposureInfo;
+		vkUpdateDescriptorSets(dev.device, 2, writes, 0, nullptr);
 		struct TonePush { float exposure; uint32_t encode; float bloom; uint32_t toneMap; };
 		const TonePush push{post.exposure, R.ldrFormat == VK_FORMAT_R8G8B8A8_UNORM ? 1u : 0u, bloom != resolved ? post.bloom : 0.f,
-			post.toneMap ? 1u : 0u};
+			post.toneMap};
 		auto& pass = graph.AddPass("tone mapping", [=](VkCommandBuffer c)
 		{
 			SetViewport(c, 0, 0, fullWidth, fullHeight, false);
@@ -1783,6 +1877,7 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 		});
 		pass.Use(resolved, Access::Sampled).Color(toneTarget, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
 		if (bloom != resolved) pass.Use(bloom, Access::Sampled);
+		if (exposure) pass.Use(exposure, Access::Sampled);
 	}
 	if (toneTarget != ldr)
 	{
