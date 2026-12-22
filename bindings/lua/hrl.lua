@@ -870,14 +870,12 @@ function M.CreateLandscape(sceneid, heightmap)
   local _r = C.HRL_CreateLandscape(sceneid, heightmap)
   return _r
 end
-function M.CreateLandscapeFromHeights(sceneid, heights, depth)
-  local _p1, _n1 = arr("float", heights)
-  local _r = C.HRL_CreateLandscapeFromHeights(sceneid, _p1, _n1, depth)
+function M.CreateLandscapeFromHeights(sceneid, heights, width, depth)
+  local _r = C.HRL_CreateLandscapeFromHeights(sceneid, heights, width, depth)
   return _r
 end
-function M.SetLandscapeHeights(landscape, heights, depth)
-  local _p1, _n1 = arr("float", heights)
-  C.HRL_SetLandscapeHeights(landscape, _p1, _n1, depth)
+function M.SetLandscapeHeights(landscape, heights, width, depth)
+  C.HRL_SetLandscapeHeights(landscape, heights, width, depth)
 end
 function M.UpdateLandscapeHeights(landscape, x, z, width, depth, heights)
   C.HRL_UpdateLandscapeHeights(landscape, x, z, width, depth, heights)
@@ -1353,9 +1351,8 @@ function M.CreateTexture(data)
   local _r = C.HRL_CreateTexture(data, _n0)
   return _r
 end
-function M.CreateTextureFromPixels(rgba, height)
-  local _p0, _n0 = arr("unsigned char", rgba)
-  local _r = C.HRL_CreateTextureFromPixels(_p0, _n0, height)
+function M.CreateTextureFromPixels(rgba, width, height)
+  local _r = C.HRL_CreateTextureFromPixels(rgba, width, height)
   return _r
 end
 function M.CreateTextureAsync(data)

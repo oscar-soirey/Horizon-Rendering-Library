@@ -859,24 +859,14 @@ func CreateLandscape(sceneid ID, heightmap ID) ID {
 // CreateLandscapeFromHeights : @brief Creates a landscape from float heights (Vulkan): `_width` x `_depth`
 // values, row by row (+X along a row, +Z from row to row). The heights are
 // local units: the height multiplier of such a landscape is 1. Copied by HRL.
-func CreateLandscapeFromHeights(sceneid ID, heights []float32, depth Uint) ID {
-	_n1 := len(heights)
-	var _p1 unsafe.Pointer
-	if _n1 > 0 {
-		_p1 = unsafe.Pointer(&heights[0])
-	}
-	_r := C.HRL_CreateLandscapeFromHeights(C.HRL_id(sceneid), (*C.float)(_p1), C.HRL_uint(_n1), C.HRL_uint(depth))
+func CreateLandscapeFromHeights(sceneid ID, heights *float32, width Uint, depth Uint) ID {
+	_r := C.HRL_CreateLandscapeFromHeights(C.HRL_id(sceneid), (*C.float)(unsafe.Pointer(heights)), C.HRL_uint(width), C.HRL_uint(depth))
 	return ID(_r)
 }
 
 // SetLandscapeHeights : @brief Replaces every height (the sample count may change).
-func SetLandscapeHeights(landscape ID, heights []float32, depth Uint) {
-	_n1 := len(heights)
-	var _p1 unsafe.Pointer
-	if _n1 > 0 {
-		_p1 = unsafe.Pointer(&heights[0])
-	}
-	C.HRL_SetLandscapeHeights(C.HRL_id(landscape), (*C.float)(_p1), C.HRL_uint(_n1), C.HRL_uint(depth))
+func SetLandscapeHeights(landscape ID, heights *float32, width Uint, depth Uint) {
+	C.HRL_SetLandscapeHeights(C.HRL_id(landscape), (*C.float)(unsafe.Pointer(heights)), C.HRL_uint(width), C.HRL_uint(depth))
 }
 
 // UpdateLandscapeHeights : @brief Replaces the heights of an area (sculpting): `_width` x `_depth`
@@ -966,7 +956,7 @@ func SetLandscapeMaterial(landscape ID, material ID) {
 // DefaultFoliageScatter : @brief Default placement: 0.05 per square unit, scale 0.8..1.2, slopes up to 35 degrees, upright.
 func DefaultFoliageScatter() FoliageScatter {
 	_r := C.HRL_DefaultFoliageScatter()
-	return FoliageScatter(_r)
+	return *(*FoliageScatter)(unsafe.Pointer(&_r))
 }
 
 func CreateFoliage(sceneid ID) ID {
@@ -1715,13 +1705,8 @@ func CreateTexture(data []byte) ID {
 }
 
 // CreateTextureFromPixels : @brief Creates a texture from RGBA8 pixels (`_width` x `_height`, rows top to bottom). Copied by HRL.
-func CreateTextureFromPixels(rgba []uint8, height int32) ID {
-	_n0 := len(rgba)
-	var _p0 unsafe.Pointer
-	if _n0 > 0 {
-		_p0 = unsafe.Pointer(&rgba[0])
-	}
-	_r := C.HRL_CreateTextureFromPixels((*C.uchar)(_p0), C.int(_n0), C.int(height))
+func CreateTextureFromPixels(rgba *uint8, width int32, height int32) ID {
+	_r := C.HRL_CreateTextureFromPixels((*C.uchar)(unsafe.Pointer(rgba)), C.int(width), C.int(height))
 	return ID(_r)
 }
 

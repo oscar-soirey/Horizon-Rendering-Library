@@ -3974,26 +3974,18 @@ namespace HRL
         /// values, row by row (+X along a row, +Z from row to row). The heights are
         /// local units: the height multiplier of such a landscape is 1. Copied by HRL.
         /// </summary>
-        public static uint CreateLandscapeFromHeights(uint sceneid, ReadOnlySpan<float> heights, uint depth)
+        public static uint CreateLandscapeFromHeights(uint sceneid, float* heights, uint width, uint depth)
         {
-            int _n1 = heights.Length;
-            fixed (float* _p1 = heights)
-            {
-                var _r = Native.HRL_CreateLandscapeFromHeights(sceneid, _p1, (uint)_n1, depth);
-                return _r;
-            }
+            var _r = Native.HRL_CreateLandscapeFromHeights(sceneid, heights, width, depth);
+            return _r;
         }
 
         /// <summary>
         /// @brief Replaces every height (the sample count may change).
         /// </summary>
-        public static void SetLandscapeHeights(uint landscape, ReadOnlySpan<float> heights, uint depth)
+        public static void SetLandscapeHeights(uint landscape, float* heights, uint width, uint depth)
         {
-            int _n1 = heights.Length;
-            fixed (float* _p1 = heights)
-            {
-                Native.HRL_SetLandscapeHeights(landscape, _p1, (uint)_n1, depth);
-            }
+            Native.HRL_SetLandscapeHeights(landscape, heights, width, depth);
         }
 
         /// <summary>
@@ -5139,14 +5131,10 @@ namespace HRL
         /// <summary>
         /// @brief Creates a texture from RGBA8 pixels (`_width` x `_height`, rows top to bottom). Copied by HRL.
         /// </summary>
-        public static uint CreateTextureFromPixels(ReadOnlySpan<byte> rgba, int height)
+        public static uint CreateTextureFromPixels(byte* rgba, int width, int height)
         {
-            int _n0 = rgba.Length;
-            fixed (byte* _p0 = rgba)
-            {
-                var _r = Native.HRL_CreateTextureFromPixels(_p0, (int)_n0, height);
-                return _r;
-            }
+            var _r = Native.HRL_CreateTextureFromPixels(rgba, width, height);
+            return _r;
         }
 
         /// <summary>

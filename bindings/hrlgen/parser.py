@@ -641,6 +641,9 @@ def param_roles(api, func):
 
 
 def _array_count_follows(api, params, i):
+    # Pixels (width, height) are not an array and its count.
+    if any(clean_name(q.name).lower() in ("width", "height") for q in params[i + 1:i + 3]):
+        return False
     # const T* a, const T* b, ..., size_t count : parallel arrays share the count
     j = i + 1
     while j < len(params):

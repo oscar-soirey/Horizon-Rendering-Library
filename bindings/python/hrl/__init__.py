@@ -1069,12 +1069,11 @@ try:
 except AttributeError:  # not exported by this build (e.g. other backend)
     pass
 
-def HRL_CreateLandscapeFromHeights(sceneid, heights, depth):
+def HRL_CreateLandscapeFromHeights(sceneid, heights, width, depth):
     """@brief Creates a landscape from float heights (Vulkan): `_width` x `_depth`
 values, row by row (+X along a row, +Z from row to row). The heights are
 local units: the height multiplier of such a landscape is 1. Copied by HRL."""
-    _a1, _n1 = _array(ctypes.c_float, heights)
-    _r = _lib.HRL_CreateLandscapeFromHeights(sceneid, _a1, _n1, depth)
+    _r = _lib.HRL_CreateLandscapeFromHeights(sceneid, heights, width, depth)
     return _r
 
 try:
@@ -1085,10 +1084,9 @@ try:
 except AttributeError:  # not exported by this build (e.g. other backend)
     pass
 
-def HRL_SetLandscapeHeights(landscape, heights, depth):
+def HRL_SetLandscapeHeights(landscape, heights, width, depth):
     """@brief Replaces every height (the sample count may change)."""
-    _a1, _n1 = _array(ctypes.c_float, heights)
-    _r = _lib.HRL_SetLandscapeHeights(landscape, _a1, _n1, depth)
+    _r = _lib.HRL_SetLandscapeHeights(landscape, heights, width, depth)
 
 try:
     _f = _lib.HRL_UpdateLandscapeHeights
@@ -2787,10 +2785,9 @@ try:
 except AttributeError:  # not exported by this build (e.g. other backend)
     pass
 
-def HRL_CreateTextureFromPixels(rgba, height):
+def HRL_CreateTextureFromPixels(rgba, width, height):
     """@brief Creates a texture from RGBA8 pixels (`_width` x `_height`, rows top to bottom). Copied by HRL."""
-    _a0, _n0 = _array(ctypes.c_ubyte, rgba)
-    _r = _lib.HRL_CreateTextureFromPixels(_a0, _n0, height)
+    _r = _lib.HRL_CreateTextureFromPixels(rgba, width, height)
     return _r
 
 try:

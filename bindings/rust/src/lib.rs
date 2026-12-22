@@ -14,7 +14,7 @@ pub mod sys;
 pub use sys::*;
 
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_int, c_uint, c_void};
+use std::os::raw::{c_char, c_int, c_uchar, c_uint, c_void};
 
 fn cstr(s: &str) -> CString {
     CString::new(s).expect("HRL: string contains a NUL byte")
@@ -184,18 +184,20 @@ pub fn create_landscape(sceneid: HRL_id, heightmap: HRL_id) -> HRL_id {
 /// @brief Creates a landscape from float heights (Vulkan): `_width` x `_depth`
 /// values, row by row (+X along a row, +Z from row to row). The heights are
 /// local units: the height multiplier of such a landscape is 1. Copied by HRL.
-pub fn create_landscape_from_heights(sceneid: HRL_id, heights: &[f32], depth: HRL_uint) -> HRL_id {
-    let _n1 = heights.len();
-    // SAFETY: arguments are valid Rust values converted for C
-    let _r = unsafe { sys::HRL_CreateLandscapeFromHeights(sceneid, heights.as_ptr(), _n1 as HRL_uint, depth) };
+///
+/// # Safety
+/// Pointers and callbacks are passed to C as they are.
+pub unsafe fn create_landscape_from_heights(sceneid: HRL_id, heights: *const f32, width: HRL_uint, depth: HRL_uint) -> HRL_id {
+    let _r = sys::HRL_CreateLandscapeFromHeights(sceneid, heights, width, depth);
     _r
 }
 
 /// @brief Replaces every height (the sample count may change).
-pub fn set_landscape_heights(landscape: HRL_id, heights: &[f32], depth: HRL_uint) {
-    let _n1 = heights.len();
-    // SAFETY: arguments are valid Rust values converted for C
-    let _r = unsafe { sys::HRL_SetLandscapeHeights(landscape, heights.as_ptr(), _n1 as HRL_uint, depth) };
+///
+/// # Safety
+/// Pointers and callbacks are passed to C as they are.
+pub unsafe fn set_landscape_heights(landscape: HRL_id, heights: *const f32, width: HRL_uint, depth: HRL_uint) {
+    let _r = sys::HRL_SetLandscapeHeights(landscape, heights, width, depth);
     let _ = _r;
 }
 
@@ -1215,10 +1217,11 @@ pub fn create_texture(data: &[u8]) -> HRL_id {
 }
 
 /// @brief Creates a texture from RGBA8 pixels (`_width` x `_height`, rows top to bottom). Copied by HRL.
-pub fn create_texture_from_pixels(rgba: &[c_uchar], height: c_int) -> HRL_id {
-    let _n0 = rgba.len();
-    // SAFETY: arguments are valid Rust values converted for C
-    let _r = unsafe { sys::HRL_CreateTextureFromPixels(rgba.as_ptr(), _n0 as c_int, height) };
+///
+/// # Safety
+/// Pointers and callbacks are passed to C as they are.
+pub unsafe fn create_texture_from_pixels(rgba: *const c_uchar, width: c_int, height: c_int) -> HRL_id {
+    let _r = sys::HRL_CreateTextureFromPixels(rgba, width, height);
     _r
 }
 

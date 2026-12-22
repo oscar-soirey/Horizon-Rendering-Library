@@ -304,7 +304,12 @@ def emit(api, headers):
             else:
                 gt = go_type(api, f.ret)
                 ret_types.append(gt)
-                ret_expr.append(("(%s)(unsafe.Pointer(_r))" if rt.pointers else "%s(_r)") % gt)
+                if rt.pointers:
+                    ret_expr.append("(%s)(unsafe.Pointer(_r))" % gt)
+                elif api.struct(rt.base):  # same layout, checked at compile time
+                    ret_expr.append("*(*%s)(unsafe.Pointer(&_r))" % gt)
+                else:
+                    ret_expr.append("%s(_r)" % gt)
         ret_types += out_types
         ret_expr += outs
         name = strip_prefix(f.name)

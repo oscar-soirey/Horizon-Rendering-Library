@@ -144,7 +144,7 @@ def emit(api, headers):
     w("pub use sys::*;")
     w("")
     w("use std::ffi::{CStr, CString};")
-    w("use std::os::raw::{c_char, c_int, c_uint, c_void};")
+    w("use std::os::raw::{c_char, c_int, c_uchar, c_uint, c_void};")
     w("")
     w("fn cstr(s: &str) -> CString {")
     w("    CString::new(s).expect(\"HRL: string contains a NUL byte\")")
