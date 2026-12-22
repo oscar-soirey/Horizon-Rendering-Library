@@ -402,6 +402,8 @@ struct CustomShader
 	bool forwardTried[BucketCount]{};
 	VkPipeline shadow = VK_NULL_HANDLE, shadowMasked = VK_NULL_HANDLE;
 	bool shadowTried = false, shadowMaskedTried = false;
+	VkPipeline landscape = VK_NULL_HANDLE; // surface function on a landscape
+	bool landscapeTried = false;
 	VkPipeline post = VK_NULL_HANDLE;
 };
 
@@ -781,6 +783,7 @@ void DeleteCustomShader(HRL_id id);
 const CustomShader* FindCustomShader(HRL_id id);
 // Pipelines of a surface shader for a draw bucket / shadows, of a post-process shader.
 VkPipeline CustomForwardPipeline(HRL_id id, uint32_t bucket);
+VkPipeline CustomLandscapePipeline(HRL_id id); // the built-in one when the material has no surface function
 VkPipeline CustomShadowPipeline(HRL_id id, bool masked);
 VkPipeline CustomPostPipeline(HRL_id id);
 // paramSlots vec4s, from the material (or the defaults of the shader).
@@ -793,6 +796,7 @@ void WriteAutoParams(const CustomShader& shader, const EffectParams& values, con
 // for Vulkan with the post-process rules; null when it does not compile.
 const CustomShader* EffectShader(const char* name, const char* source);
 // vk_pipelines.cpp: variants built from run time SPIR-V. vs null: the built-in mesh vertex shader.
+VkPipeline MakeLandscapePipeline(const HRL_VkShaderBlob* fs);
 VkPipeline MakeMeshPipeline(const HRL_VkShaderBlob* vs, const HRL_VkShaderBlob* fs, uint32_t bucket);
 VkPipeline MakeCustomShadowPipeline(const HRL_VkShaderBlob* vs, const HRL_VkShaderBlob* fs);
 VkPipeline MakePostPipeline(const HRL_VkShaderBlob* fs);

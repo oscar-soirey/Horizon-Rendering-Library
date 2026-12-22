@@ -391,6 +391,22 @@ VkPipeline MakeMeshPipeline(const HRL_VkShaderBlob* vs, const HRL_VkShaderBlob* 
 	return MakeGraphicsPipeline(d);
 }
 
+VkPipeline MakeLandscapePipeline(const HRL_VkShaderBlob* fs)
+{
+	PipelineDesc d;
+	d.vs = &hrl_vk_landscape_vert;
+	d.gbuffer = PipelineDesc::Write;
+	d.fs = fs;
+	d.layout = R.landscapeLayout;
+	d.input = VertexInput::Landscape;
+	d.colorFormats = {kHdrFormat, kIdFormat};
+	d.depthFormat = kDepthFormat;
+	d.depthTest = d.depthWrite = true;
+	d.depthCompare = VK_COMPARE_OP_GREATER;
+	d.cull = VK_CULL_MODE_BACK_BIT;
+	return MakeGraphicsPipeline(d);
+}
+
 VkPipeline MakeCustomShadowPipeline(const HRL_VkShaderBlob* vs, const HRL_VkShaderBlob* fs)
 {
 	PipelineDesc d;
@@ -667,18 +683,7 @@ bool CreatePipelines()
 		if (!R.landscapeSetLayout) return false;
 		// Same push range as sceneLayout: the two layouts stay compatible for sets 0 and 1.
 		R.landscapeLayout = MakePipelineLayout({R.viewLayout, R.bindlessLayout, R.landscapeSetLayout}, VF, sizeof(SkyPush));
-		PipelineDesc d;
-		d.vs = &hrl_vk_landscape_vert;
-		d.gbuffer = PipelineDesc::Write;
-		d.fs = rq ? &hrl_vk_mesh_land_rq_frag : &hrl_vk_mesh_land_frag;
-		d.layout = R.landscapeLayout;
-		d.input = VertexInput::Landscape;
-		d.colorFormats = {kHdrFormat, kIdFormat};
-		d.depthFormat = kDepthFormat;
-		d.depthTest = d.depthWrite = true;
-		d.depthCompare = VK_COMPARE_OP_GREATER;
-		d.cull = VK_CULL_MODE_BACK_BIT;
-		R.landscapePipeline = MakeGraphicsPipeline(d);
+		R.landscapePipeline = MakeLandscapePipeline(rq ? &hrl_vk_mesh_land_rq_frag : &hrl_vk_mesh_land_frag);
 		PipelineDesc sd;
 		sd.vs = &hrl_vk_landscape_shadow_vert;
 		sd.layout = R.landscapeLayout;

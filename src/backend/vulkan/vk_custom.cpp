@@ -547,6 +547,7 @@ void DeleteCustomShader(HRL_id id)
 	if (it == R.customShaders.end()) return;
 	CustomShader& s = it->second;
 	for (VkPipeline& p : s.forward) DestroyPipeline(p);
+	DestroyPipeline(s.landscape);
 	DestroyPipeline(s.shadow);
 	DestroyPipeline(s.shadowMasked);
 	DestroyPipeline(s.post);
@@ -587,6 +588,30 @@ VkPipeline CustomForwardPipeline(HRL_id id, uint32_t bucket)
 	s.forward[bucket] = MakeMeshPipeline(s.hasVertex ? &vsBlob : nullptr, &fsBlob, bucket);
 #endif
 	return s.forward[bucket];
+}
+
+VkPipeline CustomLandscapePipeline(HRL_id id)
+{
+	auto it = R.customShaders.find(id);
+	if (it == R.customShaders.end() || !it->second.surface) return R.landscapePipeline;
+	CustomShader& s = it->second;
+	if (!s.landscape && !s.landscapeTried)
+	{
+		s.landscapeTried = true;
+#ifdef HRL_VK_RUNTIME_SHADERS
+		std::vector<const char*> defines = {"HRL_CUSTOM_SURFACE", "HRL_LANDSCAPE", "HRL_GBUFFER"};
+		if (Dev().caps.rayQuery) defines.push_back("HRL_RAY_QUERY");
+		std::vector<uint32_t> fs;
+		std::string log;
+		if (Compile(EShLangFragment, EmbeddedSource("mesh.frag"), defines, s.fragmentUser, fs, log))
+		{
+			const HRL_VkShaderBlob blob = Blob(fs);
+			s.landscape = MakeLandscapePipeline(&blob);
+		}
+		else ReportShaderError(id, "the surface function does not compile on a landscape", log);
+#endif
+	}
+	return s.landscape ? s.landscape : R.landscapePipeline;
 }
 
 VkPipeline CustomShadowPipeline(HRL_id id, bool masked)

@@ -328,7 +328,7 @@ if(HRL_ENABLE_VULKAN)
     endif()
     # GLSL sources the run time compiler builds the custom shaders from.
     set(HRL_VK_GLSL_EMBED "")
-    foreach(F common.glsl brdf.glsl gbuffer.glsl lighting.glsl material_alpha.glsl custom.glsl pass.glsl media.glsl mesh.vert mesh.frag shadow.vert shadow.frag)
+    foreach(F common.glsl brdf.glsl gbuffer.glsl landscape.glsl lighting.glsl material_alpha.glsl custom.glsl pass.glsl media.glsl mesh.vert mesh.frag shadow.vert shadow.frag)
         list(APPEND HRL_VK_GLSL_EMBED ${F}=${HRL_VK_SHADER_DIR}/${F})
         list(APPEND HRL_VK_GLSL_DEPS ${HRL_VK_SHADER_DIR}/${F})
     endforeach()

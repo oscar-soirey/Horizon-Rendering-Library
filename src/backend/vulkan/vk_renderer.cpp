@@ -1258,24 +1258,33 @@ void RendererRenderScene(const HRL_SceneFrame& frame)
 
 		// ---- Landscapes: LOD follows this camera in every view of the viewport ----
 		const std::vector<LandscapeDraw> landscapes = PrepareLandscapeDraws(scene, data, frame, cam.position);
-		struct LandscapeView { LandscapeDraw draw; LandscapeNodes nodes; };
+		struct LandscapeView { LandscapeDraw draw; LandscapeNodes nodes; VkPipeline pipeline; };
 		auto selectLandscapes = [&](const FrustumPlaneSet& frustum)
 		{
 			std::vector<LandscapeView> out;
 			for (const LandscapeDraw& d : landscapes)
 			{
 				const LandscapeNodes nodes = SelectLandscapeNodes(d, cam.position, frustum);
-				if (nodes.count) out.push_back({d, nodes});
+				if (!nodes.count) continue;
+				const auto m = frame.materials->find(d.landscape->material_);
+				const bool known = m != frame.materials->end() && m->second;
+				out.push_back({d, nodes, known ? CustomLandscapePipeline(m->second->shader_) : R.landscapePipeline});
 			}
 			return out;
 		};
 		auto drawLandscapes = [viewSet](VkCommandBuffer c, const std::vector<LandscapeView>& list, bool shadow)
 		{
 			if (list.empty()) return;
-			vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow ? R.landscapeShadowPipeline : R.landscapePipeline);
+			VkPipeline bound = VK_NULL_HANDLE;
 			const VkDescriptorSet sets[2] = {viewSet, R.bindlessSet};
 			vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, R.landscapeLayout, 0, 2, sets, 0, nullptr);
-			for (const LandscapeView& v : list) DrawLandscape(c, v.draw, v.nodes);
+			for (const LandscapeView& v : list)
+			{
+				const VkPipeline p = shadow ? R.landscapeShadowPipeline : v.pipeline;
+				if (p != bound) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+				bound = p;
+				DrawLandscape(c, v.draw, v.nodes);
+			}
 			// Back to the mesh geometry and layout.
 			SetGeometryState(c, viewSet);
 		};

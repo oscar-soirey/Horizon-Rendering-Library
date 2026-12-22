@@ -131,6 +131,9 @@ void main()
 #endif
 #endif
 
+#ifdef HRL_CUSTOM_SURFACE
+	vec3 geometricNormal = N;
+#endif
 	// Normal map. A degenerate tangent keeps the geometric normal.
 	vec3 nt = SampleLinear(mat.tex0.y, uv).xyz * 2.0 - 1.0;
 	nt.xy *= mat.detail.x;
@@ -157,7 +160,7 @@ void main()
 	hrlParamBase = mat.flags.y;
 	HRL_SurfaceInput si;
 	si.worldPosition = vWorldPos;
-	si.normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
+	si.normal = geometricNormal;
 	si.uv = vUV;
 	si.viewDirection = normalize(uView.camPos.xyz - vWorldPos);
 	si.screenUV = fract(gl_FragCoord.xy * uView.viewportSize.zw);
