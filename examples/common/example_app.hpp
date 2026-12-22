@@ -26,11 +26,17 @@ extern "C" int glfwCreateWindowSurface(void* instance, GLFWwindow* window, const
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+// windows.h is not included: its macros (near, far, min...) would reach the examples.
+extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void* module, wchar_t* path, unsigned long size);
+#endif
 
 #ifndef HRL_EXAMPLE_ASSETS
 #define HRL_EXAMPLE_ASSETS "assets"
@@ -78,12 +84,58 @@ struct App
 };
 
 // ---- Assets --------------------------------------------------------------------
-inline std::string AssetPath(const std::string& name) { return std::string(HRL_EXAMPLE_ASSETS) + "/" + name; }
+inline std::filesystem::path ExecutableFolder()
+{
+	std::error_code error;
+#ifdef _WIN32
+	std::vector<wchar_t> path(32768);
+	const unsigned long length = GetModuleFileNameW(nullptr, path.data(), (unsigned long)path.size());
+	if (length > 0 && length < path.size()) return std::filesystem::path(std::wstring(path.data(), length)).parent_path();
+#elif defined(__linux__)
+	const std::filesystem::path path = std::filesystem::read_symlink("/proc/self/exe", error);
+	if (!error) return path.parent_path();
+#endif
+	return std::filesystem::current_path(error);
+}
+
+// Folder of the models. The program may have been built on another machine: it is
+// looked for around the executable and the working directory first, then in the
+// sources it was built from. The variable HRL_EXAMPLE_ASSETS chooses another one.
+inline const std::string& AssetFolder()
+{
+	static const std::string folder = []
+	{
+		namespace fs = std::filesystem;
+		std::error_code error;
+		std::vector<fs::path> candidates;
+		if (const char* chosen = std::getenv("HRL_EXAMPLE_ASSETS")) candidates.push_back(chosen);
+		for (fs::path at : {ExecutableFolder(), fs::current_path(error)})
+			for (int level = 0; level < 6 && !at.empty(); ++level)
+			{
+				candidates.insert(candidates.end(), {at / "assets", at / "examples" / "assets", at});
+				if (at == at.parent_path()) break;
+				at = at.parent_path();
+			}
+		candidates.push_back(HRL_EXAMPLE_ASSETS);
+		for (const fs::path& c : candidates)
+			if (fs::is_directory(c / "models", error) && fs::is_directory(c / "textures", error) && fs::is_directory(c / "hdri", error))
+				return c.string();
+		return std::string();
+	}();
+	return folder;
+}
+
+inline std::string AssetPath(const std::string& name) { return AssetFolder() + "/" + name; }
 
 inline bool AssetsAvailable()
 {
-	if (std::ifstream(AssetPath("hdri/kloofendal_48d_partly_cloudy_puresky.hdr"))) return true;
-	std::fprintf(stderr, "The models are missing: run  python examples/fetch_assets.py  (looked in %s)\n", HRL_EXAMPLE_ASSETS);
+	if (!AssetFolder().empty() && std::ifstream(AssetPath("hdri/kloofendal_48d_partly_cloudy_puresky.hdr"))) return true;
+	const std::string here = ExecutableFolder().string();
+	std::fprintf(stderr,
+		"The models of the examples are missing. Download them once with\n"
+		"    python fetch_assets.py          (next to the program, or examples/fetch_assets.py in the sources)\n"
+		"The folder \"assets\" (hdri, models, textures) is expected in\n    %s\n"
+		"or in a folder above it; the environment variable HRL_EXAMPLE_ASSETS can name another one.\n", here.c_str());
 	return false;
 }
 
